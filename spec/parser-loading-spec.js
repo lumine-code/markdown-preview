@@ -11,23 +11,17 @@ describe("Markdown parser loading", () => {
   it("shares concurrent first imports and normalizes CommonJS helpers", async () => {
     const marked = {};
     class GithubSlugger {}
-    const innertext = () => "heading";
     const grayMatter = () => ({ content: "" });
     const imports = jasmine
       .createSpy("imports")
-      .and.resolveTo([
-        marked,
-        { default: GithubSlugger },
-        { default: innertext },
-        { default: grayMatter },
-      ]);
+      .and.resolveTo([marked, { default: GithubSlugger }, { default: grayMatter }]);
     const load = loader.createParserLoader(imports);
     const first = load();
     const second = load();
 
     expect(first).toBe(second);
     expect(imports).not.toHaveBeenCalled();
-    await expectAsync(first).toBeResolvedTo({ marked, GithubSlugger, innertext, grayMatter });
+    await expectAsync(first).toBeResolvedTo({ marked, GithubSlugger, grayMatter });
     expect(imports).toHaveBeenCalledTimes(1);
   });
 
@@ -37,7 +31,7 @@ describe("Markdown parser loading", () => {
     const load = loader.createParserLoader(imports);
     await expectAsync(load()).toBeRejectedWith(failure);
 
-    imports.and.resolveTo([{}, { default: class {} }, { default: () => {} }, {}]);
+    imports.and.resolveTo([{}, { default: class {} }, {}]);
     await expectAsync(load()).toBeResolved();
     expect(imports).toHaveBeenCalledTimes(2);
   });
