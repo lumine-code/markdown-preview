@@ -77,4 +77,13 @@ describe("Markdown front matter safety", () => {
       },
     });
   });
+
+  it("renders the body after an explicitly empty YAML document", async () => {
+    for (const header of ["...", "# Metadata\r\n... # End\r\n#"]) {
+      expect(await renderer.toHTML(`---\r\n${header}\r\n---\r\n# Document`)).toContain("Document");
+    }
+    await expectAsync(
+      renderer.toHTML("---\n...\nname: Extra\n---\n# Document"),
+    ).toBeRejectedWithError("expected a single document in the stream, but found more");
+  });
 });
