@@ -8,20 +8,20 @@ describe("Markdown parser loading", () => {
     lumine.config.set("markdown-preview.useOriginalParser", true);
   });
 
-  it("shares concurrent first imports and normalizes CommonJS helpers", async () => {
+  it("shares concurrent first imports and exposes the parser libraries", async () => {
     const marked = {};
     class GithubSlugger {}
-    const grayMatter = () => ({ content: "" });
+    const yaml = { load: () => ({}) };
     const imports = jasmine
       .createSpy("imports")
-      .and.resolveTo([marked, { default: GithubSlugger }, { default: grayMatter }]);
+      .and.resolveTo([marked, { default: GithubSlugger }, yaml]);
     const load = loader.createParserLoader(imports);
     const first = load();
     const second = load();
 
     expect(first).toBe(second);
     expect(imports).not.toHaveBeenCalled();
-    await expectAsync(first).toBeResolvedTo({ marked, GithubSlugger, grayMatter });
+    await expectAsync(first).toBeResolvedTo({ marked, GithubSlugger, yaml });
     expect(imports).toHaveBeenCalledTimes(1);
   });
 

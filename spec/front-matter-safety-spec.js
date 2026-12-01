@@ -50,4 +50,31 @@ describe("Markdown front matter safety", () => {
       expect(html).toContain("Document");
     }
   });
+
+  it("preserves legacy YAML values and the Markdown body after a CRLF header", () => {
+    const yaml = require("js-yaml");
+    const { parseFrontMatter } = require("../lib/front-matter");
+    const source = [
+      "\uFEFF---yml",
+      "date: 2026-12-01",
+      "defaults: &defaults { visible: yes }",
+      "options: { <<: *defaults, count: 012, scientific: 1_2e3 }",
+      "tags: !!set { one, two }",
+      "bytes: !!binary SGVsbG8=",
+      "---",
+      "# Document",
+      "",
+    ].join("\r\n");
+
+    expect(parseFrontMatter(source, yaml)).toEqual({
+      content: "# Document\r\n",
+      data: {
+        date: new Date("2026-12-01T00:00:00.000Z"),
+        defaults: { visible: "yes" },
+        options: { visible: "yes", count: 10, scientific: 12000 },
+        tags: { one: null, two: null },
+        bytes: Buffer.from("Hello"),
+      },
+    });
+  });
 });
