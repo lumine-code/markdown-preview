@@ -172,13 +172,5 @@
     "globals": "^17.14.0",
     "language-ruby": "github:lumine-code/language-ruby#e8b7ffbeab9c3867f217412aa7fd59cf0f2a1fa7",
     "prettier": "^3.10.1"
-  },
-  "overrides": {
-    "eslint@^10.16.0": {
-      "minimatch": "11.0.10"
-    },
-    "@eslint/config-array@0.23.5": {
-      "minimatch": "11.0.9"
-    }
   }
 }
