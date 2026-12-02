@@ -54,6 +54,8 @@ Commands available in `.markdown-preview`:
 
 Use **Open…** in the tree view to choose Markdown Preview for a file.
 
+PDF export replaces the selected file after rendering completes. When Tasks is available, the export waits for existing writes to the selected destination.
+
 ## Usage
 
 Click a file link such as `[Related document](related.md)` in the preview to open the existing file in the editor. Relative paths resolve from the Markdown document's directory. Inline and reference links support encoded filenames; URL queries and fragments are excluded from the target filename. Links beginning with `#` scroll within the preview.

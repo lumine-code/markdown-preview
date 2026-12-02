@@ -801,6 +801,81 @@ world\
       expect(html).toContain("<style>");
     });
 
+    it("waits for the selected PDF's physical output reservation before printing", async () => {
+      const taskPackage = await lumine.packages.activatePackage("tasks");
+      const service = taskPackage.mainModule.provideTasks();
+      const main = lumine.packages.getActivePackage("markdown-preview").mainModule;
+      const directory = temp.mkdirSync("markdown-print");
+      const alias = path.join(temp.mkdirSync("markdown-print-alias"), "out");
+      fs.symlinkSync(directory, alias, process.platform === "win32" ? "junction" : "dir");
+      const destination = path.join(directory, "document.pdf");
+      fs.writeFileSync(destination, "%PDF-previous\n");
+      spyOn(lumine.workspace.getMainWindow(), "showSaveDialog").and.resolveTo({
+        canceled: false,
+        filePath: path.join(alias, "document.pdf"),
+      });
+      const print = spyOn(lumine.application, "printToPDF").and.callThrough();
+      let release, enter;
+      const held = new Promise((resolve) => (enter = resolve));
+      const holder = service.withOutputLocks([destination], () => {
+        enter();
+        return new Promise((resolve) => (release = resolve));
+      });
+      await held;
+      const exporting = main.exportToPDF();
+      try {
+        await conditionPromise(
+          () => service.outputWaiters.size > 0,
+          "PDF export waiting for Tasks",
+        );
+        expect(print).not.toHaveBeenCalled();
+        expect(fs.readFileSync(destination, "utf8")).toBe("%PDF-previous\n");
+      } finally {
+        release();
+        await holder;
+        await exporting;
+        await lumine.packages.deactivatePackage("tasks");
+        fs.unlinkSync(alias);
+      }
+      expect(print).toHaveBeenCalledTimes(1);
+      expect(fs.readFileSync(destination).subarray(0, 5).toString()).toBe("%PDF-");
+      expect(fs.statSync(destination).size).toBeGreaterThan(15);
+    });
+
+    it("cancels a waiting PDF export when its preview is closed", async () => {
+      const taskPackage = await lumine.packages.activatePackage("tasks");
+      const service = taskPackage.mainModule.provideTasks();
+      const main = lumine.packages.getActivePackage("markdown-preview").mainModule;
+      const destination = temp.path({ suffix: ".pdf" });
+      spyOn(lumine.workspace.getMainWindow(), "showSaveDialog").and.resolveTo({
+        canceled: false,
+        filePath: destination,
+      });
+      const print = spyOn(lumine.application, "printToPDF");
+      let release, enter;
+      const held = new Promise((resolve) => (enter = resolve));
+      const holder = service.withOutputLocks([destination], () => {
+        enter();
+        return new Promise((resolve) => (release = resolve));
+      });
+      await held;
+      const exporting = main.exportToPDF();
+      try {
+        await conditionPromise(
+          () => service.outputWaiters.size > 0,
+          "PDF export waiting for Tasks",
+        );
+        preview.destroy();
+        await exporting;
+        expect(print).not.toHaveBeenCalled();
+      } finally {
+        release();
+        await holder;
+        await exporting;
+        await lumine.packages.deactivatePackage("tasks");
+      }
+    });
+
     it("writes nothing when the save dialog is dismissed", async () => {
       const [, previewPane] = lumine.workspace.getCenter().getPanes();
       previewPane.activate();

@@ -32,7 +32,8 @@
   "specPackages": [
     "language-gfm",
     "language-javascript",
-    "language-ruby"
+    "language-ruby",
+    "tasks"
   ],
   "scripts": {
     "test": "lumine --test spec",
@@ -148,6 +149,13 @@
     "background-tips.provider": {
       "versions": {
         "1.0.0": "provideBackgroundTips"
+      }
+    }
+  },
+  "consumedServices": {
+    "tasks": {
+      "versions": {
+        "^1.0.0": "consumeTasks"
       }
     }
   },
