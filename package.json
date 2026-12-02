@@ -152,7 +152,7 @@
     }
   },
   "dependencies": {
-    "@lumine-code/fs-plus": "github:lumine-code/fs-plus#01533814be2f8c14eeabcaf05d3c4a6e3e8d1649",
+    "@lumine-code/fs-plus": "github:lumine-code/fs-plus#a9197ea2f0c596c0389829ec43f86c68eea0f29f",
     "@lumine-code/underscore-plus": "github:lumine-code/underscore-plus#e2925b7151261302be1c4fb2391a7170ef379560",
     "dompurify": "^3.5.0",
     "emoji-images": "^0.1.1",
