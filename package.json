@@ -165,7 +165,7 @@
     "dompurify": "^3.5.1",
     "emoji-images": "^0.1.1",
     "github-slugger": "^2.0.0",
-    "js-yaml": "^5.5.0",
+    "js-yaml": "^5.5.1",
     "marked": "18.4.0",
     "morphdom": "^2.7.8"
   },
