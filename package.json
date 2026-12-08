@@ -166,7 +166,9 @@
     "emoji-images": "^0.1.1",
     "github-slugger": "^2.0.0",
     "js-yaml": "^5.5.1",
+    "markdown-it-footnote": "4.0.0",
     "marked": "18.4.0",
+    "marked-footnote": "1.4.0",
     "morphdom": "^2.7.8"
   },
   "devDependencies": {

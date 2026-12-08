@@ -10,18 +10,19 @@ describe("Markdown parser loading", () => {
 
   it("shares concurrent first imports and exposes the parser libraries", async () => {
     const marked = {};
+    class Marked {}
     class GithubSlugger {}
     const yaml = { load: () => ({}) };
     const imports = jasmine
       .createSpy("imports")
-      .and.resolveTo([marked, { default: GithubSlugger }, yaml]);
+      .and.resolveTo([{ Marked, marked }, { default: GithubSlugger }, yaml]);
     const load = loader.createParserLoader(imports);
     const first = load();
     const second = load();
 
     expect(first).toBe(second);
     expect(imports).not.toHaveBeenCalled();
-    await expectAsync(first).toBeResolvedTo({ marked, GithubSlugger, yaml });
+    await expectAsync(first).toBeResolvedTo({ Marked, marked, GithubSlugger, yaml });
     expect(imports).toHaveBeenCalledTimes(1);
   });
 
