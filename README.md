@@ -58,6 +58,8 @@ PDF export replaces the selected file after rendering completes. When Tasks is a
 
 ## Usage
 
+Fenced `csv` blocks render as tables in the preview and exports, with the first record used as the column headers. Separate fields with commas, enclose fields containing commas or line breaks in double quotes, and double any quotes inside a quoted field. A block stays as code if it contains invalid CSV or exceeds 100 records, 1,000 cells or 32 Ki UTF-16 units. A block also stays as code if it would take the document over 4,000 CSV table cells.
+
 Click a file link such as `[Related document](related.md)` in the preview to open the existing file in the editor. Relative paths resolve from the Markdown document's directory. Inline and reference links support encoded filenames; URL queries and fragments are excluded from the target filename. Links beginning with `#` scroll within the preview.
 
 Relative file links work with the default settings. Explicit `file://` URLs and absolute Windows paths require **Allow Unsafe Protocols**. Prefer relative links when sharing documentation.
