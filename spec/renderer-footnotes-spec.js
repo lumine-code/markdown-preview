@@ -31,12 +31,23 @@ describe("Markdown preview footnotes", () => {
         }
       }
 
-      it("follows notes and returns to each reference in the live preview and preserves the links in standalone HTML", async () => {
+      async function openPreview(source) {
         jasmine.attachToDOM(lumine.views.getView(lumine.workspace));
         spyOn(lumine.packages, "hasActivatedInitialPackages").and.returnValue(true);
         await lumine.packages.activatePackage("language-gfm");
         editor = await lumine.workspace.open("footnotes.md");
-        editor.setText(
+        editor.setText(source);
+        lumine.commands.dispatch(editor.getElement(), "markdown-preview:toggle");
+        await conditionPromise(() => {
+          preview = lumine.workspace
+            .getPaneItems()
+            .find((item) => item.element?.matches(".markdown-preview"));
+          return preview?.loaded;
+        }, "the live preview to finish rendering");
+      }
+
+      it("follows notes and returns to each reference in the live preview and preserves the links in standalone HTML", async () => {
+        await openPreview(
           [
             "## Footnote-1",
             "",
@@ -51,14 +62,6 @@ describe("Markdown preview footnotes", () => {
             "[^ref-1]: A third note.",
           ].join("\n"),
         );
-
-        lumine.commands.dispatch(editor.getElement(), "markdown-preview:toggle");
-        await conditionPromise(() => {
-          preview = lumine.workspace
-            .getPaneItems()
-            .find((item) => item.element?.matches(".markdown-preview"));
-          return preview?.element.querySelector(".footnotes");
-        }, "footnotes to render in the live preview");
 
         const { element } = preview;
         const references = [...element.querySelectorAll("a[data-footnote-ref]")];
@@ -99,6 +102,23 @@ describe("Markdown preview footnotes", () => {
         expectLocalTargets(exported);
       });
 
+      it("renders a definition immediately after its paragraph across a parser switch", async () => {
+        await openPreview("A\r\nsee note[^1].\r\n[^1]: Actual note.\r\n\r\n`[^1]: literal`.");
+
+        function expectNote() {
+          const root = preview.element;
+          expect(root.querySelector(".footnotes li")?.textContent).toContain("Actual note.");
+          expect(root.querySelector("code")?.textContent).toBe("[^1]: literal");
+          expect(getFootnoteLinks(root)).toHaveLength(2);
+          expectLocalTargets(root);
+        }
+
+        expectNote();
+        lumine.config.set("markdown-preview.useOriginalParser", !useOriginalParser);
+        await preview.renderMarkdown();
+        expectNote();
+      });
+
       it("sanitizes authored markup in the footnote body while retaining its links", async () => {
         const source = [
           'See note[^ré%"].',
@@ -115,6 +135,41 @@ describe("Markdown preview footnotes", () => {
         expectLocalTargets(template.content);
       });
 
+      it("keeps reachable nested notes and drops notes and backlinks from unused definitions", async () => {
+        const source = [
+          "See the outer note[^outer].",
+          "",
+          "[^unused]: Leads only to an orphan[^orphan] and also points to the inner note[^inner].",
+          "",
+          "[^outer]: Points to the inner note[^inner].",
+          "",
+          "[^orphan]: This note is unreachable and points back to the unused note[^unused].",
+          "",
+          "[^inner]: This note is reachable.",
+        ].join("\n");
+        await openPreview(source);
+        const exported = new DOMParser().parseFromString(
+          await preview.buildStandaloneDocument(),
+          "text/html",
+        );
+
+        for (const root of [preview.element, exported.body]) {
+          const notes = [...root.querySelectorAll(".footnotes li")];
+          expect(notes).toHaveLength(2);
+          expect(root.textContent).not.toContain("This note is unreachable");
+          const nested = root.querySelector(".footnotes a[data-footnote-ref]");
+          expect(nested?.textContent).toBe("2");
+          const inner = notes.find((note) => `#${note.id}` === nested?.getAttribute("href"));
+          expect(inner?.textContent).toContain("This note is reachable.");
+          const innerBacklinks = [...(inner?.querySelectorAll("a[data-footnote-backref]") ?? [])];
+          expect(innerBacklinks.map((link) => link.getAttribute("href"))).toEqual([
+            `#${nested?.id}`,
+          ]);
+          expect(innerBacklinks[0]?.querySelector("sup")).toBeNull();
+          expectLocalTargets(root);
+        }
+      });
+
       it("leaves missing, escaped and code references as text", async () => {
         const source = [
           "Missing[^missing], escaped\\[^1] and `[^1]`.",
@@ -128,6 +183,16 @@ describe("Markdown preview footnotes", () => {
         expect(template.content.textContent.trim()).toBe(
           "Missing[^missing], escaped[^1] and [^1].",
         );
+      });
+
+      it("omits the endnotes section when every note is unreachable", async () => {
+        const source = "Ordinary text.\n\n[^unused]: Leads to [^orphan].\n\n[^orphan]: Hidden.";
+        const exported = new DOMParser().parseFromString(
+          await renderer.toHTML(source),
+          "text/html",
+        );
+        expect(exported.querySelector(".footnotes")).toBeNull();
+        expect(exported.body.textContent.trim()).toBe("Ordinary text.");
       });
     });
   }
