@@ -175,6 +175,64 @@ describe("Markdown preview file links", () => {
     expectOpen(targetPath);
   });
 
+  it("keeps the newest click when an older file probe finishes afterwards", async () => {
+    const firstPath = path.join(directory, "first.md");
+    const secondPath = path.join(directory, "second.md");
+    fs.writeFileSync(secondPath, "# Second");
+    await render("[First](first.md) [Second](second.md)");
+    const started = Promise.withResolvers();
+    const probe = Promise.withResolvers();
+    const nativeFs = require("node:fs").promises;
+    const stat = nativeFs.stat.bind(nativeFs);
+    spyOn(nativeFs, "stat").and.callFake((filePath, ...args) => {
+      if (filePath !== firstPath) return stat(filePath, ...args);
+      started.resolve();
+      return probe.promise;
+    });
+
+    const { operation } = startClick("a:first-of-type");
+    try {
+      await started.promise;
+      await click("a:last-of-type");
+    } finally {
+      probe.resolve({ isFile: () => true });
+      await operation;
+    }
+
+    expectOpen(secondPath);
+    expect(lumine.notifications.addWarning).not.toHaveBeenCalled();
+  });
+
+  it("aborts an unfinished workspace open when a newer link is clicked", async () => {
+    const workspace = lumine.workspace;
+    const firstPath = path.join(directory, "first.md");
+    const secondPath = path.join(directory, "second.md");
+    for (const filePath of [firstPath, secondPath]) fs.writeFileSync(filePath, "# Target");
+    await render("[First](first.md) [Second](second.md)");
+    const firstOpen = Promise.withResolvers();
+    workspace.open.and.callFake((filePath) =>
+      filePath === firstPath ? firstOpen.promise : Promise.resolve(),
+    );
+
+    const { operation } = startClick("a:first-of-type");
+    try {
+      await conditionPromise(() => workspace.open.calls.any(), "first link passed to workspace");
+      const { signal } = workspace.open.calls.mostRecent().args[1];
+      expect(signal.aborted).toBeFalse();
+      await click("a:last-of-type");
+      expect(signal.aborted).toBeTrue();
+      expect(workspace.open.calls.allArgs().map(([filePath]) => filePath)).toEqual([
+        firstPath,
+        secondPath,
+      ]);
+    } finally {
+      firstOpen.resolve();
+      await operation;
+    }
+
+    expect(lumine.notifications.addWarning).not.toHaveBeenCalled();
+  });
+
   it("keeps a late missing-file error quiet after the preview closes", async () => {
     await render("[Missing](missing.md)");
     const { operation } = startClick();
