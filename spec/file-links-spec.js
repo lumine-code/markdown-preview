@@ -75,6 +75,19 @@ describe("Markdown preview file links", () => {
     expect(options?.signal?.aborted).toBe(false);
   }
 
+  function holdStat(filePath) {
+    const started = Promise.withResolvers();
+    const gate = Promise.withResolvers();
+    const nativeFs = require("node:fs").promises;
+    const stat = nativeFs.stat.bind(nativeFs);
+    spyOn(nativeFs, "stat").and.callFake((candidate, ...args) => {
+      if (candidate !== filePath) return stat(candidate, ...args);
+      started.resolve();
+      return gate.promise;
+    });
+    return { started: started.promise, release: () => gate.resolve({ isFile: () => true }) };
+  }
+
   for (const useOriginalParser of [true, false]) {
     describe(useOriginalParser ? "with the original parser" : "with the built-in parser", () => {
       beforeEach(() => {
@@ -158,48 +171,112 @@ describe("Markdown preview file links", () => {
     expect(options.dismissable).toBeTrue();
   });
 
-  it("uses the detached preview's pane even after focus returns to the main window", async () => {
-    const workspace = lumine.workspace;
-    const targetPath = path.join(directory, "target.md");
-    fs.writeFileSync(targetPath, "# Target");
-    await render("[Target](target.md)");
-    const pane = workspace.paneForItem(preview);
-    const detached = await workspace.detachPane(pane);
+  for (const detached of [false, true]) {
+    it(`opens a late link in the ${detached ? "detached" : "original"} preview pane without taking focus`, async () => {
+      const workspace = lumine.workspace;
+      const targetPath = path.join(directory, "target.md");
+      fs.writeFileSync(targetPath, "# Target");
+      await render("[Target](target.md)");
+      const pane = workspace.paneForItem(preview);
+      const mainWindow = workspace.getMainWindow();
+      const previewWindow = detached ? await workspace.detachPane(pane) : mainWindow;
+      const nextPane = detached
+        ? mainWindow.getEditorContainer().getActivePane()
+        : pane.splitDown({ activate: false });
+      const focusedWindow = spyOn(workspace, "getFocusedWindow").and.returnValue(previewWindow);
+      pane.activate();
+      pane.setPendingItem(preview);
+      const probe = holdStat(targetPath);
+      workspace.open.and.callThrough();
 
-    const { operation } = startClick();
-    expect(operation).toEqual(jasmine.any(Promise));
-    workspace.getMainWindow().getEditorContainer().getActivePane().activate();
-    await operation;
+      const { operation } = startClick();
+      try {
+        await probe.started;
+        focusedWindow.and.returnValue(mainWindow);
+        nextPane.activate();
+      } finally {
+        probe.release();
+        await operation;
+      }
 
-    expect(pane.getContainer().getWindow()).toBe(detached);
-    expectOpen(targetPath);
-  });
+      expectOpen(targetPath);
+      const options = workspace.open.calls.mostRecent().args[1];
+      expect(options.activateItem).toBeFalse();
+      expect(options.activatePane).toBeFalse();
+      expect(options.preservePending).toBeTrue();
+      expect(pane.getContainer().getWindow()).toBe(previewWindow);
+      expect(pane.itemForURI(targetPath)?.getText()).toBe("# Target");
+      expect(pane.getActiveItem()).toBe(preview);
+      expect(pane.getPendingItem()).toBe(preview);
+      expect(workspace.getActivePane()).toBe(nextPane);
+    });
+  }
 
   it("keeps the newest click when an older file probe finishes afterwards", async () => {
     const firstPath = path.join(directory, "first.md");
     const secondPath = path.join(directory, "second.md");
     fs.writeFileSync(secondPath, "# Second");
     await render("[First](first.md) [Second](second.md)");
-    const started = Promise.withResolvers();
-    const probe = Promise.withResolvers();
-    const nativeFs = require("node:fs").promises;
-    const stat = nativeFs.stat.bind(nativeFs);
-    spyOn(nativeFs, "stat").and.callFake((filePath, ...args) => {
-      if (filePath !== firstPath) return stat(filePath, ...args);
-      started.resolve();
-      return probe.promise;
-    });
+    const probe = holdStat(firstPath);
 
     const { operation } = startClick("a:first-of-type");
     try {
-      await started.promise;
+      await probe.started;
       await click("a:last-of-type");
     } finally {
-      probe.resolve({ isFile: () => true });
+      probe.release();
       await operation;
     }
 
     expectOpen(secondPath);
+    expect(lumine.notifications.addWarning).not.toHaveBeenCalled();
+  });
+
+  it("cancels a foreground link while its workspace opener is pending if the pane loses focus", async () => {
+    const workspace = lumine.workspace;
+    const targetPath = path.join(directory, "target.link-test");
+    fs.writeFileSync(targetPath, "# Target");
+    await render("[Target](target.link-test)");
+    const pane = workspace.paneForItem(preview);
+    const nextPane = pane.splitDown({ activate: false });
+    pane.activate();
+    pane.setPendingItem(preview);
+    const started = Promise.withResolvers();
+    const gate = Promise.withResolvers();
+    let item;
+    const opener = workspace.addPathOpener({
+      id: "markdown-link-test",
+      label: "Held link test opener",
+      canOpen: (candidate) => candidate === targetPath,
+      open: async () => {
+        started.resolve();
+        await gate.promise;
+        item = workspace.buildTextEditor();
+        return item;
+      },
+    });
+    workspace.open.and.callThrough();
+
+    const { operation } = startClick();
+    try {
+      await Promise.race([
+        started.promise,
+        operation.then(() => {
+          throw new Error("Link open did not reach the held workspace opener");
+        }),
+      ]);
+      nextPane.activate();
+    } finally {
+      gate.resolve();
+      await operation;
+      opener.dispose();
+    }
+
+    expect(workspace.open).toHaveBeenCalledTimes(1);
+    await conditionPromise(() => item?.isDestroyed(), "discarded unpresented link item");
+    expect(pane.getActiveItem()).toBe(preview);
+    expect(pane.getPendingItem()).toBe(preview);
+    expect(workspace.getActivePane()).toBe(nextPane);
     expect(lumine.notifications.addWarning).not.toHaveBeenCalled();
   });
 
