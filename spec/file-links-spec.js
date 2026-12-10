@@ -20,9 +20,10 @@ describe("Markdown preview file links", () => {
     const sourcePath = path.join(directory, "source.md");
     fs.writeFileSync(sourcePath, "# Source");
     preview = new MarkdownPreviewView({ filePath: sourcePath });
-    container = document.createElement("div");
-    container.appendChild(preview.element);
-    jasmine.attachToDOM(container);
+    jasmine.attachToDOM(lumine.workspace.getElement());
+    await lumine.workspace.open(preview);
+    await conditionPromise(() => preview.element.parentElement, "Markdown preview is mounted");
+    container = preview.element.parentElement;
     // Observe delegation without letting real links reach the editor shell or navigate.
     delegatedClick = jasmine.createSpy("delegated click");
     container.addEventListener("click", (event) => {
@@ -37,21 +38,41 @@ describe("Markdown preview file links", () => {
     lumine.config.set("markdown-preview.allowUnsafeProtocols", false);
   });
 
-  afterEach(() => preview.destroy());
+  afterEach(async () => {
+    preview.destroy();
+    await lumine.workspace.discardEditorWindows();
+  });
 
   async function render(markdown) {
     spyOn(preview, "getMarkdownSource").and.resolveTo(markdown);
     await preview.renderMarkdown();
   }
 
-  async function click(selector = "a") {
+  function startClick(selector = "a") {
     const target = preview.element.querySelector(selector);
     expect(target).not.toBeNull();
-    const event = new MouseEvent("click", { bubbles: true, cancelable: true });
+    const event = new target.ownerDocument.defaultView.MouseEvent("click", {
+      bubbles: true,
+      cancelable: true,
+    });
     target.dispatchEvent(event);
-    const operation = preview.openLinkedFile.calls.mostRecent()?.returnValue;
+    return { event, operation: preview.openLinkedFile.calls.mostRecent()?.returnValue };
+  }
+
+  async function click(selector) {
+    const { event, operation } = startClick(selector);
     await operation?.catch(() => {});
     return event;
+  }
+
+  function expectOpen(filePath) {
+    const calls = lumine.workspace.open.calls;
+    expect(calls.count()).toBe(1);
+    const [openedPath, options] = calls.mostRecent()?.args ?? [];
+    expect(openedPath).toBe(filePath);
+    expect(options?.pane).toBe(lumine.workspace.paneForItem(preview));
+    expect(Object.prototype.toString.call(options?.signal)).toBe("[object AbortSignal]");
+    expect(options?.signal?.aborted).toBe(false);
   }
 
   for (const useOriginalParser of [true, false]) {
@@ -70,7 +91,7 @@ describe("Markdown preview file links", () => {
           await render("[**Target**](target.md)");
           const event = await click("a strong");
 
-          expect(lumine.workspace.open).toHaveBeenCalledOnceWith(targetPath);
+          expectOpen(targetPath);
           expect(activeEditor).not.toHaveBeenCalled();
           expect(event.defaultPrevented).toBeTrue();
           expect(delegatedClick).not.toHaveBeenCalled();
@@ -86,7 +107,7 @@ describe("Markdown preview file links", () => {
 
         await click();
 
-        expect(lumine.workspace.open).toHaveBeenCalledOnceWith(targetPath);
+        expectOpen(targetPath);
       });
 
       it("opens an absolute filesystem path retained by the renderer", async () => {
@@ -97,7 +118,7 @@ describe("Markdown preview file links", () => {
 
         await click();
 
-        expect(lumine.workspace.open).toHaveBeenCalledOnceWith(targetPath);
+        expectOpen(targetPath);
       });
 
       it("opens a Markdown file URL when unsafe protocols are enabled", async () => {
@@ -108,7 +129,7 @@ describe("Markdown preview file links", () => {
 
         await click();
 
-        expect(lumine.workspace.open).toHaveBeenCalledOnceWith(targetPath);
+        expectOpen(targetPath);
       });
 
       it("keeps file URLs removed when unsafe protocols are disabled", async () => {
@@ -135,6 +156,79 @@ describe("Markdown preview file links", () => {
     expect(message).toBe("Unable to open Markdown link");
     expect(options.detail).toMatch(/ENOENT/);
     expect(options.dismissable).toBeTrue();
+  });
+
+  it("uses the detached preview's pane even after focus returns to the main window", async () => {
+    const workspace = lumine.workspace;
+    const targetPath = path.join(directory, "target.md");
+    fs.writeFileSync(targetPath, "# Target");
+    await render("[Target](target.md)");
+    const pane = workspace.paneForItem(preview);
+    const detached = await workspace.detachPane(pane);
+
+    const { operation } = startClick();
+    expect(operation).toEqual(jasmine.any(Promise));
+    workspace.getMainWindow().getEditorContainer().getActivePane().activate();
+    await operation;
+
+    expect(pane.getContainer().getWindow()).toBe(detached);
+    expectOpen(targetPath);
+  });
+
+  it("keeps a late missing-file error quiet after the preview closes", async () => {
+    await render("[Missing](missing.md)");
+    const { operation } = startClick();
+    expect(operation).toEqual(jasmine.any(Promise));
+
+    preview.destroy();
+    await operation;
+
+    expect(lumine.workspace.open).not.toHaveBeenCalled();
+    expect(lumine.notifications.addWarning).not.toHaveBeenCalled();
+  });
+
+  it("aborts an unfinished workspace open when the preview leaves its pane", async () => {
+    const workspace = lumine.workspace;
+    const targetPath = path.join(directory, "target.md");
+    fs.writeFileSync(targetPath, "# Target");
+    await render("[Target](target.md)");
+    const pane = workspace.paneForItem(preview);
+    const opening = Promise.withResolvers();
+    workspace.open.and.returnValue(opening.promise);
+    const { operation } = startClick();
+    try {
+      await conditionPromise(() => workspace.open.calls.any(), "Markdown link passed to workspace");
+      const { signal } = workspace.open.calls.mostRecent().args[1];
+      expect(signal.aborted).toBe(false);
+      pane.moveItemToPane(preview, pane.splitRight());
+      expect(signal.aborted).toBe(true);
+    } finally {
+      opening.resolve();
+      await operation;
+    }
+
+    expect(lumine.notifications.addWarning).not.toHaveBeenCalled();
+  });
+
+  it("completes an open that replaces its own pending preview", async () => {
+    const targetPath = path.join(directory, "target.md");
+    fs.writeFileSync(targetPath, "# Target");
+    await render("[Target](target.md)");
+    const pane = lumine.workspace.paneForItem(preview);
+    pane.setPendingItem(preview);
+    lumine.workspace.open.and.callThrough();
+    try {
+      await click();
+      const target = pane.itemForURI(targetPath);
+      expect(target?.getText()).toBe("# Target");
+      expect(pane.getActiveItem()).toBe(target);
+      await conditionPromise(() => preview.destroyed, "pending preview replaced");
+    } finally {
+      const target = pane.itemForURI(targetPath);
+      if (target) await pane.destroyItem(target, true);
+    }
+
+    expect(lumine.notifications.addWarning).not.toHaveBeenCalled();
   });
 
   it("does not open directories as linked files", async () => {
