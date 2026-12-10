@@ -52,6 +52,59 @@ describe("Markdown Preview", function () {
       expect(editorPane.isActive()).toBe(true);
     });
 
+    it("keeps the pane selected while a split preview was opening", async () => {
+      const workspace = lumine.workspace;
+      const editor = await workspace.open("subdir/file.markdown");
+      const source = workspace.paneForItem(editor);
+      const unrelated = source.splitDown({ activate: false });
+      const uri = `markdown-preview://editor/${editor.id}`;
+      const entered = Promise.withResolvers();
+      const gate = Promise.withResolvers();
+      const open = workspace.open.bind(workspace);
+      spyOn(workspace, "open").and.callFake(async (target, options) => {
+        if (target === uri) {
+          entered.resolve();
+          await gate.promise;
+        }
+        return open(target, options);
+      });
+
+      const opening = lumine.commands.dispatch(editor.getElement(), "markdown-preview:toggle");
+      try {
+        await Promise.race([
+          entered.promise,
+          Promise.resolve(opening).then(() => {
+            throw new Error("The preview open did not reach the workspace");
+          }),
+        ]);
+        unrelated.activate();
+      } finally {
+        gate.resolve();
+        await opening;
+      }
+
+      const destination = workspace.paneForURI(uri);
+      expect(destination.getActiveItem()).toBeInstanceOf(MarkdownPreviewView);
+      expect(destination).not.toBe(source);
+      expect(source.getActiveItem()).toBe(editor);
+      expect(workspace.getActivePane()).toBe(unrelated);
+    });
+
+    it("activates a same-pane preview through one workspace activation", async () => {
+      const workspace = lumine.workspace;
+      lumine.config.set("markdown-preview.openPreviewInSplitPane", false);
+      const editor = await workspace.open("subdir/file.markdown");
+      const pane = workspace.paneForItem(editor);
+      const activate = spyOn(pane, "activate").and.callThrough();
+
+      await lumine.commands.dispatch(editor.getElement(), "markdown-preview:toggle");
+
+      expect(pane.getActiveItem()).toBeInstanceOf(MarkdownPreviewView);
+      expect(pane.getItems()).toContain(editor);
+      expect(workspace.getActivePane()).toBe(pane);
+      expect(activate).toHaveBeenCalledTimes(1);
+    });
+
     describe("when the editor's path does not exist", function () {
       it("splits the current pane to the right with a markdown preview for the file", async () => {
         await lumine.workspace.open("new.markdown");
