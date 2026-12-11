@@ -15,65 +15,30 @@ describe("Markdown export theme snapshots", () => {
 
   afterEach(() => host.remove());
 
-  function trackCollectorSubscriptions() {
-    const subscriptions = [];
-    for (const method of [
-      "observeStyleElements",
-      "onDidRemoveStyleElement",
-      "onDidUpdateStyleElement",
-    ]) {
-      const original = lumine.styles[method].bind(lumine.styles);
-      spyOn(lumine.styles, method).and.callFake((...args) => {
-        const subscription = original(...args);
-        spyOn(subscription, "dispose").and.callThrough();
-        subscriptions.push(subscription);
-        return subscription;
-      });
-    }
-    return subscriptions;
-  }
-
-  it("detaches every temporary collector and disposes its subscriptions after repeated exports", () => {
-    const subscriptions = trackCollectorSubscriptions();
+  it("reads scoped editor styles in cascade order without installing a live collector", () => {
+    const first = "lumine-text-editor { color: rgb(10,20,30); }";
+    const last = "lumine-text-editor { color: rgb(20,30,40); }";
+    const unrelated = "lumine-workspace { color: red; }";
+    const styles = [
+      lumine.styles.addStyleSheet(last, { context: "lumine-text-editor", priority: 2 }),
+      lumine.styles.addStyleSheet(unrelated, { context: "lumine-workspace", priority: 1 }),
+      lumine.styles.addStyleSheet(first, { context: "lumine-text-editor", priority: 0 }),
+    ];
+    const observe = spyOn(lumine.styles, "observeStyleElements").and.callThrough();
     const collectorCount = document.querySelectorAll("lumine-styles").length;
-    const stylesheet = lumine.styles.addStyleSheet("lumine-text-editor { color: rgb(10,20,30); }", {
-      context: "lumine-text-editor",
-    });
     try {
       for (let i = 0; i < 3; i++) {
-        expect(preview.getTextEditorStyles()).toContain(
-          "lumine-text-editor { color: rgb(10,20,30); }",
-        );
+        const snapshot = preview.getTextEditorStyles();
+        expect(snapshot).toContain(first);
+        expect(snapshot).toContain(last);
+        expect(snapshot.indexOf(first)).toBeLessThan(snapshot.indexOf(last));
+        expect(snapshot).not.toContain(unrelated);
         expect(document.querySelectorAll("lumine-styles").length).toBe(collectorCount);
       }
-      expect(subscriptions.length).toBe(9);
-      for (const subscription of subscriptions)
-        expect(subscription.dispose).toHaveBeenCalledTimes(1);
+      expect(observe).not.toHaveBeenCalled();
     } finally {
-      stylesheet.dispose();
+      for (const style of styles) style.dispose();
     }
-  });
-
-  it("disposes a collector even when reading its rules fails", () => {
-    const subscriptions = trackCollectorSubscriptions();
-    const createElement = document.createElement.bind(document);
-    let collector;
-    spyOn(document, "createElement").and.callFake((name, ...args) => {
-      const element = createElement(name, ...args);
-      if (name === "lumine-styles") {
-        collector = element;
-        Object.defineProperty(element, "childNodes", {
-          get() {
-            throw new Error("rule read failed");
-          },
-        });
-      }
-      return element;
-    });
-    expect(() => preview.getTextEditorStyles()).toThrowError("rule read failed");
-    expect(collector.isConnected).toBe(false);
-    expect(subscriptions.length).toBe(3);
-    for (const subscription of subscriptions) expect(subscription.dispose).toHaveBeenCalledTimes(1);
   });
 
   it("preserves transitive relative colors, quoted font families, percentages and em spacing", async () => {

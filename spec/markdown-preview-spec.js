@@ -769,7 +769,7 @@ world\
     });
 
     it("saves the HTML when it is triggered and the editor has focus", async () => {
-      const [editorPane] = lumine.workspace.getCenter().getPanes();
+      const [editorPane, previewPane] = lumine.workspace.getCenter().getPanes();
       editorPane.activate();
 
       const outputPath = temp.path({ suffix: ".html" });
@@ -781,18 +781,17 @@ world\
       spyOn(lumine.workspace.getMainWindow(), "showSaveDialog").and.callFake((options) =>
         Promise.resolve({ canceled: false, filePath: options.defaultPath }),
       );
-      lumine.commands.dispatch(
+      await lumine.commands.dispatch(
         lumine.workspace.getActiveTextEditor().getElement(),
         "markdown-preview:save-as-html",
       );
 
-      await conditionPromise(() => fs.existsSync(outputPath));
-
       expect(fs.existsSync(outputPath)).toBe(true);
+      expect(lumine.workspace.paneForURI(outputPath)).toBe(previewPane);
     });
 
     it("saves the HTML when it is triggered and the preview pane has focus", async () => {
-      const [editorPane, previewPane] = lumine.workspace.getCenter().getPanes();
+      const [, previewPane] = lumine.workspace.getCenter().getPanes();
       previewPane.activate();
 
       const outputPath = temp.path({ suffix: ".html" });
@@ -804,14 +803,147 @@ world\
       spyOn(lumine.workspace.getMainWindow(), "showSaveDialog").and.callFake((options) =>
         Promise.resolve({ canceled: false, filePath: options.defaultPath }),
       );
-      lumine.commands.dispatch(
-        editorPane.getActiveItem().getElement(),
-        "markdown-preview:save-as-html",
-      );
-
-      await conditionPromise(() => fs.existsSync(outputPath));
+      await lumine.commands.dispatch(preview.element, "markdown-preview:save-as-html");
 
       expect(fs.existsSync(outputPath)).toBe(true);
+      expect(lumine.workspace.paneForURI(outputPath)).toBe(previewPane);
+    });
+
+    it("keeps a completed export on disk without navigating after focus changes during rendering", async () => {
+      const workspace = lumine.workspace;
+      const [, previewPane] = workspace.getCenter().getPanes();
+      const unrelatedPane = previewPane.splitDown({ activate: false });
+      const unrelated = await workspace.open("subdir/file.txt", {
+        pane: unrelatedPane,
+        activatePane: false,
+      });
+      previewPane.activate();
+
+      const outputPath = temp.path({ suffix: ".html" });
+      const html = "<!DOCTYPE html><p>Exported Markdown</p>\n";
+      spyOn(workspace.getMainWindow(), "showSaveDialog").and.resolveTo({ filePath: outputPath });
+      const renderGate = Promise.withResolvers();
+      const render = spyOn(preview, "buildStandaloneDocument").and.returnValue(renderGate.promise);
+      const exporting = lumine.commands.dispatch(preview.element, "markdown-preview:save-as-html");
+      try {
+        await conditionPromise(() => render.calls.any(), "HTML export entering rendering");
+        unrelatedPane.activate();
+      } finally {
+        renderGate.resolve(html);
+        await exporting;
+      }
+
+      expect(fs.readFileSync(outputPath, "utf8")).toBe(html);
+      expect(workspace.getActivePane()).toBe(unrelatedPane);
+      expect(unrelatedPane.getActiveItem()).toBe(unrelated);
+      expect(workspace.paneForURI(outputPath)).toBeUndefined();
+      expect(previewPane.getActiveItem()).toBe(preview);
+    });
+
+    it("preserves a pane selected during the core save dialog", async () => {
+      const workspace = lumine.workspace;
+      const [editorPane, previewPane] = workspace.getCenter().getPanes();
+      const editor = editorPane.getActiveItem();
+      previewPane.activate();
+
+      const outputPath = temp.path({ suffix: ".html" });
+      const dialogGate = Promise.withResolvers();
+      const dialog = spyOn(workspace.getMainWindow(), "showSaveDialog").and.returnValue(
+        dialogGate.promise,
+      );
+      const exporting = lumine.commands.dispatch(preview.element, "core:save-as");
+      try {
+        await conditionPromise(() => dialog.calls.any(), "HTML export entering the save dialog");
+        editorPane.activate();
+      } finally {
+        dialogGate.resolve({ filePath: outputPath });
+        await exporting;
+      }
+
+      expect(fs.isFileSync(outputPath)).toBe(true);
+      expect(workspace.getActivePane()).toBe(editorPane);
+      expect(editorPane.getActiveItem()).toBe(editor);
+      expect(workspace.paneForURI(outputPath)).toBeUndefined();
+      expect(previewPane.getActiveItem()).toBe(preview);
+    });
+
+    it("cancels the optional open if the source pane changes after the file commit", async () => {
+      const workspace = lumine.workspace;
+      const [editorPane, previewPane] = workspace.getCenter().getPanes();
+      previewPane.activate();
+      const outputPath = temp.path({ suffix: ".html" });
+      spyOn(workspace.getMainWindow(), "showSaveDialog").and.resolveTo({ filePath: outputPath });
+      const openingGate = Promise.withResolvers();
+      const open = workspace.open.bind(workspace);
+      const opening = spyOn(workspace, "open").and.callFake(async (target, options) => {
+        if (target === outputPath) await openingGate.promise;
+        return open(target, options);
+      });
+
+      const exporting = lumine.commands.dispatch(preview.element, "markdown-preview:save-as-html");
+      try {
+        await conditionPromise(() => opening.calls.any(), "HTML export entering workspace.open");
+        expect(fs.isFileSync(outputPath)).toBe(true);
+        editorPane.activate();
+      } finally {
+        openingGate.resolve();
+        await exporting;
+      }
+
+      expect(workspace.getActivePane()).toBe(editorPane);
+      expect(workspace.paneForURI(outputPath)).toBeUndefined();
+      expect(previewPane.getActiveItem()).toBe(preview);
+    });
+
+    it("cancels an unfinished export when its preview is closed", async () => {
+      const workspace = lumine.workspace;
+      const [, previewPane] = workspace.getCenter().getPanes();
+      previewPane.activate();
+      const outputPath = temp.path({ suffix: ".html" });
+      spyOn(workspace.getMainWindow(), "showSaveDialog").and.resolveTo({ filePath: outputPath });
+      const renderGate = Promise.withResolvers();
+      const render = spyOn(preview, "buildStandaloneDocument").and.returnValue(renderGate.promise);
+      const notify = spyOn(lumine.notifications, "addError");
+
+      const exporting = lumine.commands.dispatch(preview.element, "markdown-preview:save-as-html");
+      try {
+        await conditionPromise(() => render.calls.any(), "HTML export entering rendering");
+        await previewPane.destroyItem(preview);
+      } finally {
+        renderGate.resolve("<!DOCTYPE html><p>Exported Markdown</p>\n");
+        await exporting;
+      }
+
+      expect(render.calls.argsFor(0)[0].signal.aborted).toBe(true);
+      expect(fs.existsSync(outputPath)).toBe(false);
+      expect(notify).not.toHaveBeenCalled();
+    });
+
+    it("reports a failed write and preserves the previous destination", async () => {
+      const workspace = lumine.workspace;
+      const [, previewPane] = workspace.getCenter().getPanes();
+      previewPane.activate();
+      const directory = temp.mkdirSync("markdown-html-export");
+      const outputPath = path.join(directory, "document.html");
+      fs.writeFileSync(outputPath, "previous document\n");
+      spyOn(workspace.getMainWindow(), "showSaveDialog").and.resolveTo({ filePath: outputPath });
+      const asyncFilesystem = require("node:fs/promises");
+      const rename = asyncFilesystem.rename;
+      spyOn(asyncFilesystem, "rename").and.callFake((source, destination) => {
+        if (destination === outputPath) return Promise.reject(new Error("simulated write failure"));
+        return rename(source, destination);
+      });
+      const notify = spyOn(lumine.notifications, "addError");
+
+      await lumine.commands.dispatch(preview.element, "markdown-preview:save-as-html");
+
+      expect(fs.readFileSync(outputPath, "utf8")).toBe("previous document\n");
+      expect(fs.readdirSync(directory)).toEqual(["document.html"]);
+      expect(workspace.paneForURI(outputPath)).toBeUndefined();
+      expect(notify).toHaveBeenCalledOnceWith("Could not save the Markdown Preview as HTML", {
+        detail: "simulated write failure",
+        dismissable: true,
+      });
     });
   });
 

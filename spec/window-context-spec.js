@@ -1,3 +1,7 @@
+const fs = require("node:fs/promises");
+const path = require("node:path");
+const temp = require("@lumine-code/fs-temp").track();
+
 describe("Markdown preview window presentation", () => {
   let main;
   beforeEach(async () => {
@@ -42,5 +46,43 @@ describe("Markdown preview window presentation", () => {
     expect(preview.presentationDocument).toBe(workspace.getMainWindow().getDocument());
     expect(preview.element.scrollTop).toBe(scrollTop);
     expect(main.stylesByWindow.has(extra)).toBe(false);
+  });
+
+  it("exports from the detached preview without navigating after the main window takes focus", async () => {
+    const workspace = lumine.workspace;
+    const editor = await workspace.open();
+    editor.setGrammar(lumine.grammars.grammarForScopeName("source.gfm"));
+    editor.setText("# Exported Markdown\n");
+    const preview = main.createMarkdownPreviewView({ editorId: editor.id });
+    await workspace.open(preview);
+    await preview.renderMarkdown();
+    const extra = await workspace.detachItem(preview);
+    const mainWindow = workspace.getMainWindow();
+    await extra.focus();
+    preview.element.focus();
+
+    const filePath = path.join(temp.mkdirSync("markdown-html-export"), "document.html");
+    const dialog = spyOn(extra, "showSaveDialog").and.resolveTo({ filePath });
+    const unexpectedDialog = spyOn(mainWindow, "showSaveDialog");
+    const notify = spyOn(lumine.notifications, "addError").and.callThrough();
+    const renderGate = Promise.withResolvers();
+    const render = spyOn(preview, "getHTML").and.returnValue(renderGate.promise);
+    const exporting = lumine.commands.dispatch(preview.element, "markdown-preview:save-as-html");
+    try {
+      await conditionPromise(() => render.calls.any(), "detached HTML export entering rendering");
+      await mainWindow.focus();
+      editor.getElement().focus();
+    } finally {
+      renderGate.resolve("<h1>Exported Markdown</h1>");
+      await exporting;
+    }
+
+    expect(dialog).toHaveBeenCalledTimes(1);
+    expect(unexpectedDialog).not.toHaveBeenCalled();
+    expect(notify.calls.allArgs()).toEqual([]);
+    expect(await fs.readFile(filePath, "utf8")).toContain("<h1>Exported Markdown</h1>");
+    expect(workspace.paneForURI(filePath)).toBeUndefined();
+    expect(workspace.paneForItem(preview).getActiveItem()).toBe(preview);
+    expect(workspace.paneForItem(editor).getActiveItem()).toBe(editor);
   });
 });
