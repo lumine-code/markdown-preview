@@ -192,8 +192,15 @@ describe("Markdown preview file links", () => {
       const { operation } = startClick();
       try {
         await probe.started;
+        if (detached && process.env.CI) {
+          // A real click in the main window first transfers native focus.
+          await mainWindow.focus();
+          const resourcePath = lumine.application.getResourcePath();
+          await require(path.join(resourcePath, "src/focus-test-window"))();
+        }
         focusedWindow.and.returnValue(mainWindow);
         nextPane.activate();
+        expect(workspace.getActivePane()).toBe(nextPane);
       } finally {
         probe.release();
         await operation;
