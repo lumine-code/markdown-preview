@@ -15,6 +15,54 @@ describe("Markdown preview window presentation", () => {
     await lumine.packages.deactivatePackage("markdown-preview");
     await lumine.workspace.discardEditorWindows();
   });
+  it("uses the requested pane's source and keeps live Markdown when only another window has it", async () => {
+    const workspace = lumine.workspace;
+    const filePath = path.join(temp.mkdirSync("markdown-window-source"), "document.md");
+    const original = await workspace.open(filePath);
+    const grammar = lumine.grammars.grammarForScopeName("source.gfm");
+    original.setGrammar(grammar);
+    original.setText("# Main window draft");
+    const extra = await workspace.openEditorWindow({ show: false });
+    const pane = extra.getEditorContainer().getActivePane();
+    const other = workspace.buildTextEditor();
+    other.getBuffer().setPath(filePath);
+    other.setGrammar(grammar);
+    other.setText("# Detached window draft");
+    pane.activateItem(other, { activatePane: true });
+    expect(other.getBuffer()).not.toBe(original.getBuffer());
+
+    const paths = spyOn(workspace, "getTextEditorForPath").and.callThrough();
+    const ids = spyOn(workspace, "getTextEditorForId").and.callThrough();
+    const options = { pane, opener: "markdown-preview", pathKind: "file" };
+    const local = await workspace.createItemForURI(filePath, options);
+    try {
+      expect(local.editor).toBe(other);
+      expect(paths).toHaveBeenCalledWith(filePath, { pane });
+      expect(ids).toHaveBeenCalledWith(other.id);
+    } finally {
+      local.destroy();
+    }
+
+    const explicit = await workspace.createItemForURI(`markdown-preview://editor/${original.id}`, {
+      pane,
+    });
+    try {
+      expect(explicit.editor).toBe(original);
+      expect(ids).toHaveBeenCalledWith(String(original.id));
+    } finally {
+      explicit.destroy();
+    }
+
+    other.destroy();
+    const remote = await workspace.createItemForURI(filePath, options);
+    try {
+      expect(remote.editor).toBe(original);
+      expect(remote.getPath()).toBe(filePath);
+    } finally {
+      remote.destroy();
+    }
+  });
+
   it("keeps preview styles, selection, scrolling and commands with their window", async () => {
     const workspace = lumine.workspace;
     const editor = await workspace.open();
