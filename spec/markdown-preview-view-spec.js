@@ -35,6 +35,26 @@ describe("MarkdownPreviewView", function () {
 
   afterEach(() => preview.destroy());
 
+  it("retires in-flight copies and PDF exports when the preview switches files", async () => {
+    await preview.renderMarkdown();
+    const held = Promise.withResolvers();
+    const render = spyOn(renderer, "toHTML").and.returnValue(held.promise);
+    const copy = spyOn(lumine.clipboard, "write");
+    const print = spyOn(lumine.application, "printToPDF");
+    const requests = [preview.copyToClipboard(), preview.exportToPDF("unpublished.pdf")];
+    try {
+      await conditionPromise(() => render.calls.count() === 2, "both HTML renderers started");
+      preview.setPath(lumine.project.getDirectories()[0].resolve("subdir/code-block.md"));
+      for (const args of render.calls.allArgs()) expect(args[3].signal.aborted).toBeTrue();
+      await Promise.all(requests);
+    } finally {
+      held.resolve("<p>Previous file</p>");
+      await Promise.allSettled(requests);
+    }
+    expect(copy).not.toHaveBeenCalled();
+    expect(print).not.toHaveBeenCalled();
+  });
+
   it("copies the rendered viewport into an independent preview that survives its sibling", async () => {
     await preview.renderMarkdown();
     preview.element.style.maxHeight = "10px";
