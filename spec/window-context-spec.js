@@ -15,6 +15,91 @@ describe("Markdown preview window presentation", () => {
     await lumine.packages.deactivatePackage("markdown-preview");
     await lumine.workspace.discardEditorWindows();
   });
+
+  it("tracks the draft across splits and switches the indexed URI only when its source changes", async () => {
+    const workspace = lumine.workspace;
+    const directory = temp.mkdirSync("markdown-source-handoff");
+    const first = path.join(directory, "first.md");
+    const second = path.join(directory, "second.md");
+    await fs.writeFile(second, "# Saved");
+    const editor = await workspace.open(first);
+    editor.setGrammar(lumine.grammars.grammarForScopeName("source.gfm"));
+    editor.setText("# Draft");
+    const pane = workspace.paneForItem(editor);
+    const split = editor.copy();
+    pane.splitRight({ items: [split] });
+    const preview = main.createMarkdownPreviewView({ editorId: editor.id });
+    pane.addItem(preview);
+    const uri = main.uriForEditor(editor);
+    const next = main.uriForEditor(split);
+    const changed = jasmine.createSpy("preview URI");
+    const moved = jasmine.createSpy("source path");
+    preview.onDidChangeURI(changed);
+    preview.onDidChangePath(moved);
+    editor.getBuffer().setPath(second);
+    expect(moved).toHaveBeenCalledOnceWith(second);
+    expect(changed).not.toHaveBeenCalled();
+    expect(workspace.getPaneItemForURI(uri)).toBe(preview);
+
+    editor.destroy();
+    expect(preview.editor).toBe(split);
+    expect(await preview.getMarkdownSource()).toBe("# Draft");
+    expect(workspace.getPaneItemForURI(uri)).toBeUndefined();
+    expect(workspace.getPaneItemForURI(next)).toBe(preview);
+
+    split.destroy();
+    expect(workspace.getPaneItemForURI(next)).toBeUndefined();
+    expect(workspace.getPaneItemForURI(`markdown-preview://${second}`)).toBe(preview);
+    expect(await preview.getMarkdownSource()).toBe("# Saved");
+    expect(preview.serialize().editorId).toBeNull();
+    preview.setPath(first);
+    expect(workspace.getPaneItemForURI(`markdown-preview://${second}`)).toBeUndefined();
+    expect(workspace.getPaneItemForURI(`markdown-preview://${first}`)).toBe(preview);
+    expect(changed.calls.allArgs()).toEqual([
+      [next],
+      [`markdown-preview://${second}`],
+      [`markdown-preview://${first}`],
+    ]);
+  });
+
+  it("toggles the matching preview in the invoking window without walking other panes", async () => {
+    const workspace = lumine.workspace;
+    const editor = await workspace.open();
+    editor.setGrammar(lumine.grammars.grammarForScopeName("source.gfm"));
+    const original = main.createMarkdownPreviewView({ editorId: editor.id });
+    workspace.paneForItem(editor).addItem(original);
+    const extra = await workspace.detachItem(editor);
+    const pane = workspace.paneForItem(editor);
+    const local = original.copy();
+    pane.splitRight({ items: [local], activate: false });
+    const event = { context: { editor, item: editor, pane, window: extra } };
+    const scan = spyOn(workspace, "paneForURI").and.callThrough();
+    const lookup = spyOn(workspace, "getPaneItemsForURI").and.callThrough();
+    expect(main.activePreview(event).view).toBe(local);
+    await main.toggle(event);
+    expect(local.destroyed).toBeTrue();
+    expect(original.destroyed).toBeFalse();
+    expect(lookup).toHaveBeenCalledWith(main.uriForEditor(editor));
+    expect(scan).not.toHaveBeenCalled();
+  });
+
+  it("cancels PDF export when the preview source changes during the dialog", async () => {
+    const workspace = lumine.workspace;
+    const editor = await workspace.open();
+    editor.setGrammar(lumine.grammars.grammarForScopeName("source.gfm"));
+    const view = main.createMarkdownPreviewView({ editorId: editor.id });
+    await workspace.open(view);
+    const dialog = Promise.withResolvers();
+    spyOn(workspace.getMainWindow(), "showSaveDialog").and.returnValue(dialog.promise);
+    const print = spyOn(view, "exportToPDF").and.resolveTo();
+    const exporting = main.exportToPDF();
+    editor.getBuffer().setPath(path.join(temp.mkdirSync("markdown-renamed"), "source.md"));
+    editor.getBuffer().setPath(null);
+    dialog.resolve({ filePath: "obsolete.pdf" });
+    await exporting;
+    expect(print).not.toHaveBeenCalled();
+  });
+
   it("uses the requested pane's source and keeps live Markdown when only another window has it", async () => {
     const workspace = lumine.workspace;
     const filePath = path.join(temp.mkdirSync("markdown-window-source"), "document.md");
