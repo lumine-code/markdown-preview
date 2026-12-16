@@ -161,7 +161,7 @@
   },
   "dependencies": {
     "@lumine-code/fs-plus": "github:lumine-code/fs-plus#3bd7c2d239eff70421521873d4c2dcf94baf8c46",
-    "@lumine-code/underscore-plus": "github:lumine-code/underscore-plus#a6d2465e052d7701d0996ed30e08aed82a699e49",
+    "@lumine-code/underscore-plus": "github:lumine-code/underscore-plus#71f1014a342b436806b42cb8621cb48cfde137ef",
     "csv-parse": "^7.0.3",
     "dompurify": "^3.5.1",
     "emoji-images": "^0.1.1",
@@ -174,13 +174,13 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@lumine-code/fs-temp": "github:lumine-code/fs-temp#9f41c07d4572bcea949ad215cbcaf7a9eb816c26",
+    "@lumine-code/fs-temp": "github:lumine-code/fs-temp#31808e36101a3e26a740577639f3292827aa0851",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-n": "^18.6.0",
     "github-markdown-css": "^5.9.0",
     "globals": "^17.15.0",
-    "language-ruby": "github:lumine-code/language-ruby#d71b0971bafe1d2ac391b3de95f7f80b28ead34f",
+    "language-ruby": "github:lumine-code/language-ruby#dbcdb04e9310ffecd4765e3ed3085d073ac3ce70",
     "prettier": "^3.10.2"
   }
 }
