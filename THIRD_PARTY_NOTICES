@@ -49,7 +49,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ----- BEGIN THIRD-PARTY LICENSE: markdown-it-footnote -----
 Source: https://github.com/markdown-it/markdown-it-footnote
-Revision: markdown-it-footnote@4.0.0 (npm dependency).
+Revision: markdown-it-footnote@4.1.0 (npm dependency).
 Original file: LICENSE
 
 Copyright (c) 2014-2015 Vitaly Puzrin, Alex Kocharin.
