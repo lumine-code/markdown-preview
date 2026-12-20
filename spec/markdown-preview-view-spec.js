@@ -35,6 +35,80 @@ describe("MarkdownPreviewView", function () {
 
   afterEach(() => preview.destroy());
 
+  it("scrolls a focused preview by a normal and a precise step", async () => {
+    await preview.renderMarkdown();
+    lumine.config.set("editor.smoothScrolling", false);
+    preview.element.style.cssText =
+      "position:fixed;top:0;left:0;width:500px;height:240px;overflow:auto";
+    const extra = document.createElement("div");
+    extra.style.height = "1600px";
+    preview.element.appendChild(extra);
+    preview.element.focus();
+    preview.element.scrollTop = 0;
+    const height =
+      preview.element.clientHeight - lumine.scrollbars.getGeometry(preview.element).scrollEndInset;
+    expect(height).toBeGreaterThan(0);
+    for (const type of ["keydown", "keyup"])
+      preview.element.dispatchEvent(
+        new KeyboardEvent(type, {
+          key: "PageDown",
+          code: "PageDown",
+          altKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    expect(preview.element.scrollTop).toBeNear(height / 4);
+    const top = preview.element.scrollTop;
+    await lumine.commands.dispatch(preview.element, "core:scroll-up-precisely");
+    expect(preview.element.scrollTop).toBeNear(top - height / 16);
+  });
+
+  it("starts a new step from the position set by intervening page navigation", async () => {
+    await preview.renderMarkdown();
+    lumine.config.set("editor.smoothScrolling", true);
+    const port = preview.element;
+    port.style.cssText = "position:fixed;top:0;left:0;width:500px;height:240px;overflow:auto";
+    const extra = document.createElement("div");
+    extra.style.height = "1600px";
+    port.appendChild(extra);
+    port.focus();
+    const height = port.clientHeight - lumine.scrollbars.getGeometry(port).scrollEndInset;
+    lumine.commands.dispatch(port, "core:scroll-down");
+    lumine.commands.dispatch(port, "core:page-down");
+    const top = port.scrollTop;
+    expect(preview.scrollNavigation.active).toBeFalse();
+    lumine.commands.dispatch(port, "core:scroll-down");
+    await preview.scrollNavigation.finished;
+    expect(port.scrollTop).toBeNear(top + height / 4);
+  });
+
+  it("keeps ordinary page navigation on Core without the step controller", async () => {
+    const scrollbars = lumine.scrollbars;
+    scrollbars.createPageScroller = undefined;
+    const bindNavigation = spyOn(scrollbars, "bindNavigation");
+    let legacy;
+    try {
+      legacy = new MarkdownPreviewView({ filePath: preview.getPath() });
+      await legacy.renderMarkdown();
+      const port = legacy.element;
+      jasmine.attachToDOM(port);
+      port.style.cssText = "position:fixed;top:0;left:0;width:500px;height:240px;overflow:auto";
+      const extra = document.createElement("div");
+      extra.style.height = "1600px";
+      port.append(extra);
+      port.scrollTop = 0;
+
+      await lumine.commands.dispatch(port, "core:page-down");
+      expect(bindNavigation).not.toHaveBeenCalled();
+      expect(port.offsetHeight).toBeGreaterThan(0);
+      expect(port.scrollTop).toBe(port.offsetHeight);
+    } finally {
+      delete scrollbars.createPageScroller;
+      legacy?.destroy();
+    }
+  });
+
   it("retires in-flight copies and PDF exports when the preview switches files", async () => {
     await preview.renderMarkdown();
     const held = Promise.withResolvers();
