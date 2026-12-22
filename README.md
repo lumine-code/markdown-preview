@@ -6,12 +6,12 @@ Fork of [pulsar-edit/pulsar](https://github.com/pulsar-edit/pulsar) (`packages/m
 
 ## Features
 
+- **Outline**: navigate rendered headings in Navigation Panel as the document changes.
 - **Live preview**: renders the active Markdown file with linked footnotes and updates as you type.
 - **Editor windows**: keeps selection, scrolling, styling and export dialogs local when a preview is detached.
 - **Split pane**: opens the preview beside the source or in a new tab.
 - **Tree view preview**: opens a preview straight from a Markdown file in the tree view.
-- **HTML export**: copies the rendered HTML to the clipboard or saves it to a file.
-- **PDF export**: prints the rendered preview to a PDF, without the surrounding editor.
+- **Export**: copies HTML to the clipboard or saves the preview as HTML or PDF.
 - **GitHub styling**: renders with GitHub.com typography, colors and spacing by default, in light, dark, or system mode.
 - **Syntax styling**: follows the active syntax palette when GitHub styling is disabled, independently of the UI theme.
 - **Zoom controls**: zooms the preview in and out or resets it to the default level.
@@ -80,6 +80,12 @@ Adjust the preview's typography by adding CSS to your `styles.css`:
   max-width: 800px;
 }
 ```
+
+## Services
+
+- `navigation.adapter`: provided to Navigation Panel to navigate headings in the rendered document.
+- `background-tips.provider`: provided to background tips to suggest previewing Markdown.
+- `tasks`: consumed to track ongoing exports.
 
 ## Contributing
 

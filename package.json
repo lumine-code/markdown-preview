@@ -146,6 +146,11 @@
     "MarkdownPreviewView": "createMarkdownPreviewView"
   },
   "providedServices": {
+    "navigation.adapter": {
+      "versions": {
+        "1.0.0": "provideNavigationAdapter"
+      }
+    },
     "background-tips.provider": {
       "versions": {
         "1.0.0": "provideBackgroundTips"
