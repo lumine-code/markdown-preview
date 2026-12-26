@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -6,16 +8,15 @@ describe("GitHub Markdown presentation", () => {
   let frames;
   let themeStyles;
   let MarkdownPreviewView;
-  const fixturePath = path.join(__dirname, "fixtures/github-style.md");
+  const fixturePath = path.join(__dirname, "../../spec", "fixtures/github-style.md");
 
-  beforeEach(async () => {
-    jasmine.useRealClock();
+  beforeEach(async (t) => {
     preview = null;
     frames = [];
     await lumine.packages.activatePackage("markdown-preview");
     await lumine.packages.activatePackage("language-javascript");
-    MarkdownPreviewView = require("../lib/markdown-preview-view");
-    spyOn(lumine.packages, "hasActivatedInitialPackages").and.returnValue(true);
+    MarkdownPreviewView = require("../../lib/markdown-preview-view");
+    t.mock.method(lumine.packages, "hasActivatedInitialPackages", () => true);
     lumine.config.set("markdown-preview.useGitHubStyle", true);
     lumine.config.set("editor.fontFamily", "Courier New");
     lumine.config.set("editor.fontSize", 28);
@@ -34,7 +35,7 @@ describe("GitHub Markdown presentation", () => {
   async function createPreview(mode) {
     lumine.config.set("markdown-preview.gitHubStyleMode", mode);
     preview = new MarkdownPreviewView({ filePath: fixturePath });
-    jasmine.attachToDOM(preview.element);
+    window.attachToDOM(preview.element);
     await preview.renderMarkdown();
     return preview.element;
   }
@@ -54,7 +55,7 @@ describe("GitHub Markdown presentation", () => {
   async function createGitHubReference(mode) {
     const referenceCSS = (scheme) =>
       fs.readFileSync(
-        path.join(__dirname, `fixtures/github-markdown-reference-${scheme}.css`),
+        path.join(__dirname, "../../spec", `fixtures/github-markdown-reference-${scheme}.css`),
         "utf8",
       );
     const css =
@@ -69,15 +70,17 @@ describe("GitHub Markdown presentation", () => {
   }
 
   function compareStyles(actual, expected, properties, context) {
-    expect(actual).withContext(`${context}: live element`).not.toBeNull();
-    expect(expected).withContext(`${context}: reference element`).not.toBeNull();
+    assert.notEqual(actual, null, `${context}: live element`);
+    assert.notEqual(expected, null, `${context}: reference element`);
     if (!actual || !expected) return;
     const actualStyle = actual.ownerDocument.defaultView.getComputedStyle(actual);
     const expectedStyle = expected.ownerDocument.defaultView.getComputedStyle(expected);
     for (const property of properties) {
-      expect(actualStyle.getPropertyValue(property))
-        .withContext(`${context}: ${property}`)
-        .toBe(expectedStyle.getPropertyValue(property));
+      assert.equal(
+        actualStyle.getPropertyValue(property),
+        expectedStyle.getPropertyValue(property),
+        `${context}: ${property}`,
+      );
     }
   }
 
@@ -169,14 +172,14 @@ describe("GitHub Markdown presentation", () => {
 
   it("uses GitHub styling by default without a user configuration value", () => {
     lumine.config.unset("markdown-preview.useGitHubStyle");
-    expect(lumine.config.get("markdown-preview.useGitHubStyle")).toBe(true);
+    assert.equal(lumine.config.get("markdown-preview.useGitHubStyle"), true);
   });
 
   it("preserves the custom editor font when exporting the optional theme-based style", async () => {
     lumine.config.set("markdown-preview.useGitHubStyle", false);
     const element = await createPreview("auto");
     const code = element.querySelector("p code");
-    expect(getComputedStyle(code).fontFamily).toContain("Courier New");
+    assert.ok(getComputedStyle(code).fontFamily.includes("Courier New"));
     const exported = await loadFrame(await preview.buildStandaloneDocument());
     compareStyles(
       code,
@@ -215,7 +218,7 @@ describe("GitHub Markdown presentation", () => {
     it(`retains GitHub presentation in standalone ${mode} HTML`, async () => {
       const element = await createPreview(mode);
       const exported = await loadFrame(await preview.buildStandaloneDocument());
-      expect(exported.body.getAttribute("data-use-github-style")).toBe(mode);
+      assert.equal(exported.body.getAttribute("data-use-github-style"), mode);
       compareMarkdownElements(element, exported.body, `${mode} export`);
       compareStyles(
         element.querySelector("lumine-text-editor"),

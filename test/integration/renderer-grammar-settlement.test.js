@@ -1,3 +1,5 @@
+const { describe, beforeEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const { TextEditor } = require("lumine");
 
 describe("Markdown renderer grammar settlement", () => {
@@ -8,11 +10,10 @@ describe("Markdown renderer grammar settlement", () => {
   let renderer;
 
   beforeEach(async () => {
-    jasmine.useRealClock();
     await lumine.packages.activatePackage("language-javascript");
     await lumine.packages.activatePackage("language-text");
-    MarkdownPreviewView = require("../lib/markdown-preview-view");
-    renderer = require("../lib/renderer");
+    MarkdownPreviewView = require("../../lib/markdown-preview-view");
+    renderer = require("../../lib/renderer");
   });
 
   function codeBlockLineCount(html) {
@@ -30,14 +31,14 @@ describe("Markdown renderer grammar settlement", () => {
   it("serializes a code block after the real grammar settles", async () => {
     const html = await renderer.toHTML(markdown);
 
-    expect(codeBlockLineCount(html)).toBe(3);
+    assert.equal(codeBlockLineCount(html), 3);
   });
 
-  it("waits for a delayed grammar before serializing a code block", async () => {
+  it("waits for a delayed grammar before serializing a code block", async (t) => {
     let codeEditor;
     let releaseGrammar;
     let grammarSignal;
-    spyOn(TextEditor.prototype, "whenGrammarSettled").and.callFake(function ({ signal } = {}) {
+    t.mock.method(TextEditor.prototype, "whenGrammarSettled", function ({ signal } = {}) {
       codeEditor = this;
       grammarSignal = signal;
       return new Promise((resolve) => {
@@ -53,20 +54,20 @@ describe("Markdown renderer grammar settlement", () => {
     await conditionPromise(() => Boolean(releaseGrammar));
     await Promise.resolve();
 
-    expect(renderFinished).toBe(false);
-    expect(grammarSignal?.aborted).toBe(false);
+    assert.equal(renderFinished, false);
+    assert.equal(grammarSignal?.aborted, false);
 
     releaseGrammar();
     const html = await renderPromise;
 
-    expect(codeBlockLineCount(html)).toBe(3);
-    expect(codeEditor.isDestroyed()).toBe(true);
+    assert.equal(codeBlockLineCount(html), 3);
+    assert.equal(codeEditor.isDestroyed(), true);
   });
 
-  it("waits for a delayed grammar before completing a live preview render", async () => {
+  it("waits for a delayed grammar before completing a live preview render", async (t) => {
     let codeEditor;
     let releaseGrammar;
-    spyOn(TextEditor.prototype, "whenGrammarSettled").and.callFake(function () {
+    t.mock.method(TextEditor.prototype, "whenGrammarSettled", function () {
       codeEditor = this;
       return new Promise((resolve) => {
         releaseGrammar = () => resolve(true);
@@ -89,25 +90,25 @@ describe("Markdown renderer grammar settlement", () => {
       await conditionPromise(() => Boolean(releaseGrammar));
       await Promise.resolve();
 
-      expect(renderFinished).toBe(false);
+      assert.equal(renderFinished, false);
 
       releaseGrammar();
       await renderPromise;
 
-      expect(renderFinished).toBe(true);
-      expect(host.querySelectorAll("lumine-text-editor").length).toBe(1);
-      expect(codeEditor.isDestroyed()).toBe(false);
+      assert.equal(renderFinished, true);
+      assert.equal(host.querySelectorAll("lumine-text-editor").length, 1);
+      assert.equal(codeEditor.isDestroyed(), false);
     } finally {
       cache.destroy();
       host.remove();
     }
   });
 
-  it("destroys a live render's owned cache while grammar settlement is pending", async () => {
+  it("destroys a live render's owned cache while grammar settlement is pending", async (t) => {
     let codeEditor;
     let finishGrammarWait;
     let grammarSignal;
-    spyOn(TextEditor.prototype, "whenGrammarSettled").and.callFake(function ({ signal } = {}) {
+    t.mock.method(TextEditor.prototype, "whenGrammarSettled", function ({ signal } = {}) {
       codeEditor = this;
       grammarSignal = signal;
       return new Promise((resolve) => {
@@ -131,30 +132,30 @@ describe("Markdown renderer grammar settlement", () => {
     try {
       const renderPromise = finishRender(host);
       await conditionPromise(() => Boolean(codeEditor));
-      expect(cache.editorsByPre.size).toBe(1);
+      assert.equal(cache.editorsByPre.size, 1);
 
       controller.abort();
       cache.destroy();
       await renderPromise;
 
-      expect(grammarSignal.aborted).toBe(true);
-      expect(codeEditor.isDestroyed()).toBe(true);
-      expect(cache.editorsByPre.size).toBe(0);
+      assert.equal(grammarSignal.aborted, true);
+      assert.equal(codeEditor.isDestroyed(), true);
+      assert.equal(cache.editorsByPre.size, 0);
 
       finishGrammarWait(true);
       await Promise.resolve();
-      expect(cache.editorsByPre.size).toBe(0);
+      assert.equal(cache.editorsByPre.size, 0);
     } finally {
       cache.destroy();
       host.remove();
     }
   });
 
-  it("destroys the view-owned cache and ignores a stale live-render completion", async () => {
+  it("destroys the view-owned cache and ignores a stale live-render completion", async (t) => {
     let codeEditor;
     let finishGrammarWait;
     let grammarSignal;
-    spyOn(TextEditor.prototype, "whenGrammarSettled").and.callFake(function ({ signal } = {}) {
+    t.mock.method(TextEditor.prototype, "whenGrammarSettled", function ({ signal } = {}) {
       codeEditor = this;
       grammarSignal = signal;
       return new Promise((resolve) => {
@@ -162,47 +163,48 @@ describe("Markdown renderer grammar settlement", () => {
         signal.addEventListener("abort", () => resolve(false), { once: true });
       });
     });
-    spyOn(lumine.packages, "hasActivatedInitialPackages").and.returnValue(true);
+    t.mock.method(lumine.packages, "hasActivatedInitialPackages", () => true);
     const filePath = lumine.project.getDirectories()[0].resolve("subdir/code-block.md");
     const view = new MarkdownPreviewView({ filePath });
-    const changed = jasmine.createSpy("changed");
+    const changed = t.mock.fn();
     view.onDidChangeMarkdown(changed);
     document.body.appendChild(view.element);
 
     await conditionPromise(() => Boolean(codeEditor));
     const ownedCache = view.editorCache;
-    expect(ownedCache.editorsByPre.size).toBe(1);
+    assert.equal(ownedCache.editorsByPre.size, 1);
 
     view.destroy();
 
-    expect(grammarSignal.aborted).toBe(true);
-    expect(codeEditor.isDestroyed()).toBe(true);
-    expect(ownedCache.editorsByPre.size).toBe(0);
+    assert.equal(grammarSignal.aborted, true);
+    assert.equal(codeEditor.isDestroyed(), true);
+    assert.equal(ownedCache.editorsByPre.size, 0);
 
     finishGrammarWait(true);
     await Promise.resolve();
     await Promise.resolve();
-    expect(changed).not.toHaveBeenCalled();
-    expect(view.element.isConnected).toBe(false);
+    assert.equal(changed.mock.callCount(), 0);
+    assert.equal(view.element.isConnected, false);
   });
 
-  it("does not publish a stale render whose source resolves after a newer render", async () => {
-    spyOn(lumine.packages, "hasActivatedInitialPackages").and.returnValue(false);
+  it("does not publish a stale render whose source resolves after a newer render", async (t) => {
+    t.mock.method(lumine.packages, "hasActivatedInitialPackages", () => false);
     const view = new MarkdownPreviewView({
       filePath: lumine.project.getDirectories()[0].resolve("subdir/code-block.md"),
     });
     view.loaded = true;
     document.body.appendChild(view.element);
-    const changed = jasmine.createSpy("changed");
+    const changed = t.mock.fn();
     view.onDidChangeMarkdown(changed);
 
     let releaseOldSource;
-    spyOn(view, "getMarkdownSource").and.returnValues(
+    const responses = [
       new Promise((resolve) => {
         releaseOldSource = resolve;
       }),
       Promise.resolve("## New render"),
-    );
+    ];
+    t.mock.method(view, "getMarkdownSource", () => responses.shift());
 
     try {
       const oldRender = view.renderMarkdown();
@@ -210,36 +212,37 @@ describe("Markdown renderer grammar settlement", () => {
       await newRender;
 
       const htmlAfterNewRender = view.element.innerHTML;
-      expect(view.element.querySelector("h2").textContent).toBe("New render");
-      expect(changed).toHaveBeenCalledTimes(1);
+      assert.equal(view.element.querySelector("h2").textContent, "New render");
+      assert.equal(changed.mock.callCount(), 1);
 
       releaseOldSource("## Old render");
       await oldRender;
 
-      expect(view.element.innerHTML).toBe(htmlAfterNewRender);
-      expect(changed).toHaveBeenCalledTimes(1);
-      expect(view.editorCache.editorsByPre.size).toBe(0);
+      assert.equal(view.element.innerHTML, htmlAfterNewRender);
+      assert.equal(changed.mock.callCount(), 1);
+      assert.equal(view.editorCache.editorsByPre.size, 0);
     } finally {
       view.destroy();
     }
   });
 
-  it("does not publish an error from a stale source request", async () => {
-    spyOn(lumine.packages, "hasActivatedInitialPackages").and.returnValue(false);
+  it("does not publish an error from a stale source request", async (t) => {
+    t.mock.method(lumine.packages, "hasActivatedInitialPackages", () => false);
     const view = new MarkdownPreviewView({
       filePath: lumine.project.getDirectories()[0].resolve("subdir/code-block.md"),
     });
     view.loaded = true;
     document.body.appendChild(view.element);
-    const showError = spyOn(view, "showError").and.callThrough();
+    const showError = t.mock.method(view, "showError");
 
     let rejectOldSource;
-    spyOn(view, "getMarkdownSource").and.returnValues(
+    const responses = [
       new Promise((_resolve, reject) => {
         rejectOldSource = reject;
       }),
       Promise.resolve("## New render"),
-    );
+    ];
+    t.mock.method(view, "getMarkdownSource", () => responses.shift());
 
     try {
       const oldRender = view.renderMarkdown();
@@ -249,18 +252,18 @@ describe("Markdown renderer grammar settlement", () => {
       rejectOldSource(new Error("stale read failed"));
       await oldRender;
 
-      expect(showError).not.toHaveBeenCalled();
-      expect(view.element.innerHTML).toBe(htmlAfterNewRender);
-      expect(view.element.querySelector("h2").textContent).toBe("New render");
+      assert.equal(showError.mock.callCount(), 0);
+      assert.equal(view.element.innerHTML, htmlAfterNewRender);
+      assert.equal(view.element.querySelector("h2").textContent, "New render");
     } finally {
       view.destroy();
     }
   });
 
-  it("keeps a newer live render authoritative when an older grammar wait finishes late", async () => {
+  it("keeps a newer live render authoritative when an older grammar wait finishes late", async (t) => {
     let releaseOldGrammar;
     let oldGrammarSignal;
-    spyOn(TextEditor.prototype, "whenGrammarSettled").and.callFake(function ({ signal } = {}) {
+    t.mock.method(TextEditor.prototype, "whenGrammarSettled", function ({ signal } = {}) {
       if (this.getText().includes("oldValue")) {
         oldGrammarSignal = signal;
         return new Promise((resolve) => {
@@ -269,7 +272,7 @@ describe("Markdown renderer grammar settlement", () => {
       }
       return Promise.resolve(true);
     });
-    spyOn(lumine.packages, "hasActivatedInitialPackages").and.returnValue(false);
+    t.mock.method(lumine.packages, "hasActivatedInitialPackages", () => false);
     const view = new MarkdownPreviewView({
       filePath: lumine.project.getDirectories()[0].resolve("subdir/code-block.md"),
     });
@@ -283,7 +286,7 @@ describe("Markdown renderer grammar settlement", () => {
       },
     });
     document.body.appendChild(view.element);
-    const changed = jasmine.createSpy("changed");
+    const changed = t.mock.fn();
     view.onDidChangeMarkdown(changed);
     const oldSource = "## Old render\n\n```js\nconst oldValue = 1;\n```";
     const newSource = [
@@ -295,10 +298,8 @@ describe("Markdown renderer grammar settlement", () => {
       "",
       ...Array.from({ length: 20 }, (_, index) => `- row ${index}`),
     ].join("\n");
-    spyOn(view, "getMarkdownSource").and.returnValues(
-      Promise.resolve(oldSource),
-      Promise.resolve(newSource),
-    );
+    const responses = [Promise.resolve(oldSource), Promise.resolve(newSource)];
+    t.mock.method(view, "getMarkdownSource", () => responses.shift());
 
     try {
       const oldRender = view.renderMarkdown();
@@ -311,29 +312,29 @@ describe("Markdown renderer grammar settlement", () => {
       const htmlAfterNewRender = view.element.innerHTML;
       const scrollAfterNewRender = view.element.scrollTop;
       const cacheEntriesAfterNewRender = [...view.editorCache.editorsByPre.entries()];
-      expect(oldGrammarSignal.aborted).toBe(true);
-      expect(view.element.querySelector("h2").textContent).toBe("New render");
-      expect(changed).toHaveBeenCalledTimes(1);
-      expect(cacheEntriesAfterNewRender.length).toBe(1);
-      expect(cacheEntriesAfterNewRender[0][1].isDestroyed()).toBe(false);
+      assert.equal(oldGrammarSignal.aborted, true);
+      assert.equal(view.element.querySelector("h2").textContent, "New render");
+      assert.equal(changed.mock.callCount(), 1);
+      assert.equal(cacheEntriesAfterNewRender.length, 1);
+      assert.equal(cacheEntriesAfterNewRender[0][1].isDestroyed(), false);
 
       releaseOldGrammar(true);
       await oldRender;
 
-      expect(view.element.innerHTML).toBe(htmlAfterNewRender);
-      expect(view.element.scrollTop).toBe(scrollAfterNewRender);
-      expect(changed).toHaveBeenCalledTimes(1);
-      expect([...view.editorCache.editorsByPre.entries()]).toEqual(cacheEntriesAfterNewRender);
-      expect(cacheEntriesAfterNewRender[0][1].isDestroyed()).toBe(false);
+      assert.equal(view.element.innerHTML, htmlAfterNewRender);
+      assert.equal(view.element.scrollTop, scrollAfterNewRender);
+      assert.equal(changed.mock.callCount(), 1);
+      assert.deepEqual([...view.editorCache.editorsByPre.entries()], cacheEntriesAfterNewRender);
+      assert.equal(cacheEntriesAfterNewRender[0][1].isDestroyed(), false);
     } finally {
       view.destroy();
     }
   });
 
-  it("aborts an in-flight export when its view is destroyed", async () => {
+  it("aborts an in-flight export when its view is destroyed", async (t) => {
     let codeEditor;
     let grammarSignal;
-    spyOn(TextEditor.prototype, "whenGrammarSettled").and.callFake(function ({ signal } = {}) {
+    t.mock.method(TextEditor.prototype, "whenGrammarSettled", function ({ signal } = {}) {
       if (this.getText() !== codeSource || codeEditor) return Promise.resolve(true);
       codeEditor = this;
       grammarSignal = signal;
@@ -341,24 +342,24 @@ describe("Markdown renderer grammar settlement", () => {
         signal.addEventListener("abort", () => resolve(false), { once: true });
       });
     });
-    spyOn(lumine.packages, "hasActivatedInitialPackages").and.returnValue(false);
+    t.mock.method(lumine.packages, "hasActivatedInitialPackages", () => false);
     const view = new MarkdownPreviewView({
       filePath: lumine.project.getDirectories()[0].resolve("subdir/code-block.md"),
     });
-    spyOn(view, "getMarkdownSource").and.resolveTo(markdown);
+    t.mock.method(view, "getMarkdownSource", async () => markdown);
 
     const exportPromise = view.getHTML();
     await conditionPromise(() => Boolean(grammarSignal));
     view.destroy();
     const html = await exportPromise;
 
-    expect(grammarSignal.aborted).toBe(true);
-    expect(codeBlockLineCount(html)).toBe(3);
-    expect(codeEditor.isDestroyed()).toBe(true);
+    assert.equal(grammarSignal.aborted, true);
+    assert.equal(codeBlockLineCount(html), 3);
+    assert.equal(codeEditor.isDestroyed(), true);
   });
 
-  it("does not restore stale scroll after an event handler starts another render", async () => {
-    spyOn(lumine.packages, "hasActivatedInitialPackages").and.returnValue(false);
+  it("does not restore stale scroll after an event handler starts another render", async (t) => {
+    t.mock.method(lumine.packages, "hasActivatedInitialPackages", () => false);
     const view = new MarkdownPreviewView({
       filePath: lumine.project.getDirectories()[0].resolve("subdir/code-block.md"),
     });
@@ -373,10 +374,11 @@ describe("Markdown renderer grammar settlement", () => {
     });
     document.body.appendChild(view.element);
     const longList = Array.from({ length: 20 }, (_, index) => `- row ${index}`).join("\n");
-    spyOn(view, "getMarkdownSource").and.returnValues(
+    const responses = [
       Promise.resolve(`## First render\n\n${longList}`),
       Promise.resolve(`## Event render\n\n${longList}`),
-    );
+    ];
+    t.mock.method(view, "getMarkdownSource", () => responses.shift());
     let eventRender;
     let changeCount = 0;
     view.onDidChangeMarkdown(() => {
@@ -391,20 +393,20 @@ describe("Markdown renderer grammar settlement", () => {
       await view.renderMarkdown();
       await eventRender;
 
-      expect(changeCount).toBe(2);
-      expect(view.element.querySelector("h2").textContent).toBe("Event render");
-      expect(view.element.scrollTop).toBe(24);
+      assert.equal(changeCount, 2);
+      assert.equal(view.element.querySelector("h2").textContent, "Event render");
+      assert.equal(view.element.scrollTop, 24);
     } finally {
       view.destroy();
     }
   });
 
-  it("does not let an older cache session destroy an editor claimed by a newer one", () => {
+  it("does not let an older cache session destroy an editor claimed by a newer one", (t) => {
     const cache = new renderer.EditorCache();
     const pre = document.createElement("pre");
     const editorElement = document.createElement("lumine-text-editor");
     const editor = {
-      destroy: jasmine.createSpy("destroy"),
+      destroy: t.mock.fn(),
       getElement: () => editorElement,
     };
     const seedSession = cache.beginRender();
@@ -413,25 +415,25 @@ describe("Markdown renderer grammar settlement", () => {
     const oldSession = cache.beginRender();
     const newSession = cache.beginRender();
 
-    expect(cache.getEditor(pre, newSession)).toBe(editor);
+    assert.equal(cache.getEditor(pre, newSession), editor);
     cache.endRender(newSession);
 
-    expect(cache.editorsByPre.get(pre)).toBe(editor);
-    expect(editor.destroy).not.toHaveBeenCalled();
+    assert.equal(cache.editorsByPre.get(pre), editor);
+    assert.equal(editor.destroy.mock.callCount(), 0);
 
     cache.endRender(oldSession);
-    expect(cache.editorsByPre.get(pre)).toBe(editor);
-    expect(editor.destroy).not.toHaveBeenCalled();
+    assert.equal(cache.editorsByPre.get(pre), editor);
+    assert.equal(editor.destroy.mock.callCount(), 0);
 
     cache.destroy();
-    expect(editor.destroy).toHaveBeenCalledTimes(1);
+    assert.equal(editor.destroy.mock.callCount(), 1);
   });
 
-  it("lets the next cache session clean up after an abandoned render", () => {
+  it("lets the next cache session clean up after an abandoned render", (t) => {
     const cache = new renderer.EditorCache();
     const pre = document.createElement("pre");
     const editor = {
-      destroy: jasmine.createSpy("destroy"),
+      destroy: t.mock.fn(),
       getElement: () => document.createElement("lumine-text-editor"),
     };
     const seedSession = cache.beginRender();
@@ -441,36 +443,36 @@ describe("Markdown renderer grammar settlement", () => {
     const currentSession = cache.beginRender();
 
     cache.endRender(currentSession);
-    expect(cache.editorsByPre.has(pre)).toBe(false);
-    expect(editor.destroy).toHaveBeenCalledTimes(1);
+    assert.equal(cache.editorsByPre.has(pre), false);
+    assert.equal(editor.destroy.mock.callCount(), 1);
   });
 
-  it("lets a newer cache session discard an editor still claimed by an older one", () => {
+  it("lets a newer cache session discard an editor still claimed by an older one", (t) => {
     const cache = new renderer.EditorCache();
     const pre = document.createElement("pre");
     const editor = {
-      destroy: jasmine.createSpy("destroy"),
+      destroy: t.mock.fn(),
       getElement: () => document.createElement("lumine-text-editor"),
     };
     const seedSession = cache.beginRender();
     cache.addEditor(pre, editor, seedSession);
     cache.endRender(seedSession);
     const oldSession = cache.beginRender();
-    expect(cache.getEditor(pre, oldSession)).toBe(editor);
+    assert.equal(cache.getEditor(pre, oldSession), editor);
     const newSession = cache.beginRender();
 
     cache.endRender(newSession);
-    expect(cache.editorsByPre.has(pre)).toBe(false);
-    expect(editor.destroy).toHaveBeenCalledTimes(1);
+    assert.equal(cache.editorsByPre.has(pre), false);
+    assert.equal(editor.destroy.mock.callCount(), 1);
 
     cache.endRender(oldSession);
-    expect(editor.destroy).toHaveBeenCalledTimes(1);
+    assert.equal(editor.destroy.mock.callCount(), 1);
   });
 
-  it("finishes once when the grammar changes during the wait", async () => {
+  it("finishes once when the grammar changes during the wait", async (t) => {
     let codeEditor;
     let finishGrammarWait;
-    spyOn(TextEditor.prototype, "whenGrammarSettled").and.callFake(function () {
+    t.mock.method(TextEditor.prototype, "whenGrammarSettled", function () {
       codeEditor = this;
       return new Promise((resolve) => {
         finishGrammarWait = resolve;
@@ -479,59 +481,63 @@ describe("Markdown renderer grammar settlement", () => {
 
     const renderPromise = renderer.toHTML(markdown);
     await conditionPromise(() => Boolean(finishGrammarWait));
-    expect(codeEditor.getGrammar().scopeName).toBe("source.js");
+    assert.equal(codeEditor.getGrammar().scopeName, "source.js");
 
-    expect(lumine.grammars.assignLanguageMode(codeEditor, null)).toBe(true);
+    assert.equal(lumine.grammars.assignLanguageMode(codeEditor, null), true);
     finishGrammarWait(false);
     const html = await renderPromise;
 
-    expect(codeBlockLineCount(html)).toBe(3);
-    expect(codeEditor.isDestroyed()).toBe(true);
+    assert.equal(codeBlockLineCount(html), 3);
+    assert.equal(codeEditor.isDestroyed(), true);
   });
 
-  it("falls back to the current rendering when grammar settlement reports a parse failure", async () => {
-    const waitForGrammar = spyOn(TextEditor.prototype, "whenGrammarSettled").and.resolveTo(false);
-
-    const html = await renderer.toHTML(markdown);
-
-    expect(waitForGrammar).toHaveBeenCalledTimes(1);
-    const [{ signal }] = waitForGrammar.calls.argsFor(0);
-    expect(typeof signal?.addEventListener).toBe("function");
-    expect(signal.aborted).toBe(false);
-    expect(codeBlockLineCount(html)).toBe(3);
-  });
-
-  it("falls back to the current rendering when grammar settlement rejects", async () => {
-    spyOn(TextEditor.prototype, "whenGrammarSettled").and.rejectWith(
-      new Error("parser load failed"),
+  it("falls back to the current rendering when grammar settlement reports a parse failure", async (t) => {
+    const waitForGrammar = t.mock.method(
+      TextEditor.prototype,
+      "whenGrammarSettled",
+      async () => false,
     );
 
     const html = await renderer.toHTML(markdown);
 
-    expect(codeBlockLineCount(html)).toBe(3);
+    assert.equal(waitForGrammar.mock.callCount(), 1);
+    const [{ signal }] = waitForGrammar.mock.calls[0].arguments;
+    assert.equal(typeof signal?.addEventListener, "function");
+    assert.equal(signal.aborted, false);
+    assert.equal(codeBlockLineCount(html), 3);
   });
 
-  it("preserves source code when the component update promise rejects", async () => {
-    spyOn(TextEditor.prototype, "whenGrammarSettled").and.callFake(function () {
-      spyOn(this.component, "getNextUpdatePromise").and.rejectWith(
-        new Error("component update failed"),
-      );
+  it("falls back to the current rendering when grammar settlement rejects", async (t) => {
+    t.mock.method(TextEditor.prototype, "whenGrammarSettled", async () => {
+      throw new Error("parser load failed");
+    });
+
+    const html = await renderer.toHTML(markdown);
+
+    assert.equal(codeBlockLineCount(html), 3);
+  });
+
+  it("preserves source code when the component update promise rejects", async (t) => {
+    t.mock.method(TextEditor.prototype, "whenGrammarSettled", function () {
+      t.mock.method(this.component, "getNextUpdatePromise", async () => {
+        throw new Error("component update failed");
+      });
       return Promise.resolve(true);
     });
 
     const html = await renderer.toHTML(markdown);
 
-    expect(codeBlockLineCount(html)).toBe(0);
-    expect(codeBlockSource(html)).toBe(codeSource);
+    assert.equal(codeBlockLineCount(html), 0);
+    assert.equal(codeBlockSource(html), codeSource);
   });
 
-  it("preserves nonempty source when the component has no rendered lines", async () => {
+  it("preserves nonempty source when the component has no rendered lines", async (t) => {
     let codeEditor;
-    spyOn(TextEditor.prototype, "whenGrammarSettled").and.callFake(function () {
+    t.mock.method(TextEditor.prototype, "whenGrammarSettled", function () {
       codeEditor = this;
       const editorElement = this.getElement();
       const querySelectorAll = editorElement.querySelectorAll.bind(editorElement);
-      spyOn(editorElement, "querySelectorAll").and.callFake((selector) => {
+      t.mock.method(editorElement, "querySelectorAll", (selector) => {
         if (selector === ".line:not(.dummy)") return [];
         return querySelectorAll(selector);
       });
@@ -540,18 +546,18 @@ describe("Markdown renderer grammar settlement", () => {
 
     const html = await renderer.toHTML(markdown);
 
-    expect(codeBlockLineCount(html)).toBe(0);
-    expect(codeBlockSource(html)).toBe(codeSource);
-    expect(codeEditor.isDestroyed()).toBe(true);
+    assert.equal(codeBlockLineCount(html), 0);
+    assert.equal(codeBlockSource(html), codeSource);
+    assert.equal(codeEditor.isDestroyed(), true);
   });
 
-  it("preserves source and cleans up when copying rendered lines fails", async () => {
+  it("preserves source and cleans up when copying rendered lines fails", async (t) => {
     let codeEditor;
-    spyOn(TextEditor.prototype, "whenGrammarSettled").and.callFake(function () {
+    t.mock.method(TextEditor.prototype, "whenGrammarSettled", function () {
       codeEditor = this;
       const editorElement = this.getElement();
       const querySelectorAll = editorElement.querySelectorAll.bind(editorElement);
-      spyOn(editorElement, "querySelectorAll").and.callFake((selector) => {
+      t.mock.method(editorElement, "querySelectorAll", (selector) => {
         if (selector === ".line:not(.dummy)") return [{ firstChild: null }];
         return querySelectorAll(selector);
       });
@@ -560,14 +566,14 @@ describe("Markdown renderer grammar settlement", () => {
 
     const html = await renderer.toHTML(markdown);
 
-    expect(codeBlockLineCount(html)).toBe(0);
-    expect(codeBlockSource(html)).toBe(codeSource);
-    expect(codeEditor.isDestroyed()).toBe(true);
+    assert.equal(codeBlockLineCount(html), 0);
+    assert.equal(codeBlockSource(html), codeSource);
+    assert.equal(codeEditor.isDestroyed(), true);
   });
 
-  it("settles once when the caller aborts grammar waiting", async () => {
+  it("settles once when the caller aborts grammar waiting", async (t) => {
     let grammarSignal;
-    spyOn(TextEditor.prototype, "whenGrammarSettled").and.callFake(function ({ signal } = {}) {
+    t.mock.method(TextEditor.prototype, "whenGrammarSettled", function ({ signal } = {}) {
       grammarSignal = signal;
       return new Promise((resolve) => {
         signal.addEventListener("abort", () => resolve(false), { once: true });
@@ -582,14 +588,14 @@ describe("Markdown renderer grammar settlement", () => {
     controller.abort();
     const html = await renderPromise;
 
-    expect(grammarSignal.aborted).toBe(true);
-    expect(codeBlockLineCount(html)).toBe(3);
+    assert.equal(grammarSignal.aborted, true);
+    assert.equal(codeBlockLineCount(html), 3);
   });
 
-  it("aborts and settles conversion when its temporary editor is destroyed", async () => {
+  it("aborts and settles conversion when its temporary editor is destroyed", async (t) => {
     let codeEditor;
     let grammarSignal;
-    spyOn(TextEditor.prototype, "whenGrammarSettled").and.callFake(function ({ signal } = {}) {
+    t.mock.method(TextEditor.prototype, "whenGrammarSettled", function ({ signal } = {}) {
       codeEditor = this;
       grammarSignal = signal;
       return new Promise((resolve) => {
@@ -602,8 +608,8 @@ describe("Markdown renderer grammar settlement", () => {
     codeEditor.destroy();
     const html = await renderPromise;
 
-    expect(grammarSignal.aborted).toBe(true);
-    expect(codeBlockLineCount(html)).toBe(0);
-    expect(codeBlockSource(html)).toBe(codeSource);
+    assert.equal(grammarSignal.aborted, true);
+    assert.equal(codeBlockLineCount(html), 0);
+    assert.equal(codeBlockSource(html), codeSource);
   });
 });

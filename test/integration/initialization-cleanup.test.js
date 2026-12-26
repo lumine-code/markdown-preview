@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 describe("markdown-preview initialization cleanup", () => {
   let pack;
 
@@ -15,20 +17,20 @@ describe("markdown-preview initialization cleanup", () => {
 
   it("deactivates before activation and can activate again", async () => {
     const scope = pack.lifecycleContext.subscriptions;
-    expect(pack.mainActivationStarted).toBe(false);
-    await expectAsync(pack.deactivate()).toBeResolved();
-    expect(scope.disposed).toBe(true);
+    assert.equal(pack.mainActivationStarted, false);
+    await assert.doesNotReject(pack.deactivate());
+    assert.equal(scope.disposed, true);
     pack = await lumine.packages.activatePackage("markdown-preview");
-    expect(pack.mainActivated).toBe(true);
-    expect(pack.lifecycleContext.subscriptions).not.toBe(scope);
+    assert.equal(pack.mainActivated, true);
+    assert.notEqual(pack.lifecycleContext.subscriptions, scope);
   });
 
   it("unloads before activation starts", async () => {
-    expect(pack.mainInitialized).toBe(true);
-    expect(pack.mainActivationStarted).toBe(false);
-    await expectAsync(
+    assert.equal(pack.mainInitialized, true);
+    assert.equal(pack.mainActivationStarted, false);
+    await assert.doesNotReject(
       lumine.packages.unloadPackage("markdown-preview", { serialize: false }),
-    ).toBeResolved();
-    expect(lumine.packages.isPackageLoaded("markdown-preview")).toBe(false);
+    );
+    assert.equal(lumine.packages.isPackageLoaded("markdown-preview"), false);
   });
 });

@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 function csvFence(source, info = "csv") {
   return `\`\`\`${info}\n${source}\n\`\`\``;
 }
@@ -12,16 +14,18 @@ function cellText(root, selector) {
 }
 
 describe("Markdown preview CSV fences", () => {
+  let mocks;
   for (const useOriginalParser of [true, false]) {
     describe(useOriginalParser ? "with Marked" : "with Markdown-it", () => {
       let editor;
       let preview;
       let renderer;
 
-      beforeEach(async () => {
-        jasmine.useRealClock();
+      beforeEach(async (t) => {
+        mocks = t.mock;
+
         await lumine.packages.activatePackage("markdown-preview");
-        renderer = require("../lib/renderer");
+        renderer = require("../../lib/renderer");
         lumine.config.set("markdown-preview.useOriginalParser", useOriginalParser);
       });
 
@@ -37,8 +41,8 @@ describe("Markdown preview CSV fences", () => {
       });
 
       async function openPreview(source) {
-        jasmine.attachToDOM(lumine.views.getView(lumine.workspace));
-        spyOn(lumine.packages, "hasActivatedInitialPackages").and.returnValue(true);
+        window.attachToDOM(lumine.views.getView(lumine.workspace));
+        mocks.method(lumine.packages, "hasActivatedInitialPackages", () => true);
         await lumine.packages.activatePackage("language-gfm");
         editor = await lumine.workspace.open("csv-fences.md");
         editor.setText(source);
@@ -102,49 +106,52 @@ describe("Markdown preview CSV fences", () => {
 
         for (const root of [preview.element, exported.body]) {
           const tables = root.querySelectorAll("table.markdown-preview-csv");
-          expect(tables).toHaveLength(3);
+          assert.equal(tables.length, 3);
           const [table] = tables;
-          expect(cellText(table, "thead th[scope=col]")).toEqual([
+          assert.deepEqual(cellText(table, "thead th[scope=col]"), [
             "id",
             "note",
             "literal",
             "blank",
             "label",
           ]);
-          expect(
+          assert.deepEqual(
             Array.from(table.querySelectorAll("tbody > tr"), (row) => cellText(row, "td")),
-          ).toEqual([
-            ["001", 'crème, "citron"', markup, "", ":smile: 🍋"],
-            ["002", "first line\n  second line", "[^note]", "", "日本語"],
-            ["003", "", "raw", "", ""],
-          ]);
-          expect(table.style.whiteSpace).toBe("pre-wrap");
-          expect(table.querySelector("img, [onerror], a")).toBeNull();
-          expect(cellText(root, "blockquote table.markdown-preview-csv td")).toEqual([
+            [
+              ["001", 'crème, "citron"', markup, "", ":smile: 🍋"],
+              ["002", "first line\n  second line", "[^note]", "", "日本語"],
+              ["003", "", "raw", "", ""],
+            ],
+          );
+          assert.equal(table.style.whiteSpace, "pre-wrap");
+          assert.equal(table.querySelector("img, [onerror], a"), null);
+          assert.deepEqual(cellText(root, "blockquote table.markdown-preview-csv td"), [
             "pear",
             "02",
           ]);
-          expect(
+          assert.deepEqual(
             Array.from(root.querySelectorAll("pre"), (pre) => {
               const lines = pre.querySelectorAll(".line");
               return lines.length ? cellText(pre, ".line").join("\n") : pre.textContent.trimEnd();
             }),
-          ).toEqual(["a,b\nx,y", "raw,code", 'bad,row\n"open']);
+            ["a,b\nx,y", "raw,code", 'bad,row\n"open'],
+          );
 
           const references = root.querySelectorAll("a[data-footnote-ref]");
-          expect(references).toHaveLength(1);
+          assert.equal(references.length, 1);
           const [reference] = references;
           const note = root.querySelector(reference.getAttribute("href"));
-          expect(note.querySelector("strong").textContent).toBe("real");
-          expect(cellText(note, "table.markdown-preview-csv td")).toEqual(["fruit", "01"]);
-          expect(note.querySelector("a[data-footnote-backref]").getAttribute("href")).toBe(
+          assert.equal(note.querySelector("strong").textContent, "real");
+          assert.deepEqual(cellText(note, "table.markdown-preview-csv td"), ["fruit", "01"]);
+          assert.equal(
+            note.querySelector("a[data-footnote-backref]").getAttribute("href"),
             `#${reference.id}`,
           );
         }
         const multilineCell = preview.element.querySelector(
           "table.markdown-preview-csv tbody tr:nth-child(2) td:nth-child(2)",
         );
-        expect(window.getComputedStyle(multilineCell).whiteSpace).toBe("pre-wrap");
+        assert.equal(window.getComputedStyle(multilineCell).whiteSpace, "pre-wrap");
       });
 
       it("retains normal code blocks for invalid CSV and each per-fence limit", async () => {
@@ -161,12 +168,13 @@ describe("Markdown preview CSV fences", () => {
         const fragment = await renderFragment(source);
 
         const tables = fragment.querySelectorAll("table.markdown-preview-csv");
-        expect(tables).toHaveLength(4);
-        expect(tables[0].rows).toHaveLength(100);
-        expect(tables[1].querySelectorAll("th, td")).toHaveLength(1000);
-        expect(tables[2].querySelector("th").textContent).toBe(textAtLimit);
-        expect(cellText(tables[3], "td")).toEqual(["", "entry"]);
-        expect(cellText(fragment, "pre code.language-csv")).toEqual(
+        assert.equal(tables.length, 4);
+        assert.equal(tables[0].rows.length, 100);
+        assert.equal(tables[1].querySelectorAll("th, td").length, 1000);
+        assert.equal(tables[2].querySelector("th").textContent, textAtLimit);
+        assert.deepEqual(cellText(tables[3], "td"), ["", "entry"]);
+        assert.deepEqual(
+          cellText(fragment, "pre code.language-csv"),
           unsupported.map((csv) => `${csv}\n`),
         );
       });
@@ -177,13 +185,15 @@ describe("Markdown preview CSV fences", () => {
         const source = [denseFence, denseFence, denseFence, denseFence, lastFence].join("\n\n");
         const fragment = await renderFragment(source);
 
-        expect(
-          fragment.querySelectorAll("table.markdown-preview-csv th, table.markdown-preview-csv td"),
-        ).toHaveLength(4000);
-        expect(cellText(fragment, "pre code.language-csv")).toEqual(["extra\n"]);
+        assert.equal(
+          fragment.querySelectorAll("table.markdown-preview-csv th, table.markdown-preview-csv td")
+            .length,
+          4000,
+        );
+        assert.deepEqual(cellText(fragment, "pre code.language-csv"), ["extra\n"]);
 
         const next = await renderFragment(lastFence);
-        expect(cellText(next, "table.markdown-preview-csv th")).toEqual(["extra"]);
+        assert.deepEqual(cellText(next, "table.markdown-preview-csv th"), ["extra"]);
       });
 
       it("keeps shared parsers independent and closes the preview on deactivation", async () => {
@@ -191,7 +201,10 @@ describe("Markdown preview CSV fences", () => {
         const csv = "name,value\napple,01";
         const source = csvFence(csv);
         await openPreview(source);
-        expect(cellText(preview.element, "table.markdown-preview-csv td")).toEqual(["apple", "01"]);
+        assert.deepEqual(cellText(preview.element, "table.markdown-preview-csv td"), [
+          "apple",
+          "01",
+        ]);
 
         function sharedParsersRenderCode() {
           for (const html of [
@@ -199,19 +212,20 @@ describe("Markdown preview CSV fences", () => {
             marked.parse(source),
           ]) {
             const exported = new DOMParser().parseFromString(html, "text/html");
-            expect(exported.querySelector("table")).toBeNull();
-            expect(cellText(exported, "pre code.language-csv")).toEqual([`${csv}\n`]);
+            assert.equal(exported.querySelector("table"), null);
+            assert.deepEqual(cellText(exported, "pre code.language-csv"), [`${csv}\n`]);
           }
         }
 
         sharedParsersRenderCode();
         await lumine.packages.deactivatePackage("markdown-preview");
-        expect(preview.destroyed).toBeTrue();
-        expect(lumine.workspace.getPaneItems()).not.toContain(preview);
-        expect(lumine.workspace.getPaneItems()).toContain(editor);
-        expect(
+        assert.equal(preview.destroyed, true);
+        assert.ok(!lumine.workspace.getPaneItems().includes(preview));
+        assert.ok(lumine.workspace.getPaneItems().includes(editor));
+        assert.equal(
           lumine.commands.canDispatch(editor.getElement(), "markdown-preview:toggle"),
-        ).toBeFalse();
+          false,
+        );
         sharedParsersRenderCode();
       });
     });

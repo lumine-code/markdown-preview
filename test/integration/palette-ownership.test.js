@@ -1,3 +1,5 @@
+const { describe, it } = require("node:test");
+const assert = require("node:assert/strict");
 const path = require("node:path");
 
 describe("Markdown syntax palette ownership", () => {
@@ -12,12 +14,12 @@ describe("Markdown syntax palette ownership", () => {
 
   it("keeps document colors independent of UI theme names", () => {
     const sheet = lumine.themes.requireStylesheet(
-      path.join(__dirname, "../styles/markdown-preview-default.css"),
+      path.join(__dirname, "../../styles/markdown-preview-default.css"),
     );
     const host = document.createElement("div");
     host.innerHTML =
       '<div class="markdown-preview"><h1>Heading</h1><blockquote>Quote</blockquote><code>Code</code><lumine-text-editor>Block</lumine-text-editor></div>';
-    jasmine.attachToDOM(host);
+    window.attachToDOM(host);
     try {
       for (const [foreground, background, heading, code, block] of [
         ["rgb(230,230,230)", "rgb(20,20,20)", 255, 40, 30],
@@ -38,9 +40,9 @@ describe("Markdown syntax palette ownership", () => {
           "theme-vscode-night-ui",
         ]) {
           host.className = theme;
-          expect(colors()).withContext(theme).toEqual(expected);
+          assert.deepEqual(colors(), expected, theme);
         }
-        expect(rgba(getComputedStyle(host.querySelector("h1")).color)).toEqual([
+        assert.deepEqual(rgba(getComputedStyle(host.querySelector("h1")).color), [
           heading,
           heading,
           heading,
@@ -51,8 +53,7 @@ describe("Markdown syntax palette ownership", () => {
           ["lumine-text-editor", block],
         ]) {
           const channels = rgba(getComputedStyle(host.querySelector(selector)).backgroundColor);
-          for (const channel of channels.slice(0, 3))
-            expect(Math.abs(channel - value)).toBeLessThanOrEqual(1);
+          for (const channel of channels.slice(0, 3)) assert.ok(Math.abs(channel - value) <= 1);
         }
       }
     } finally {

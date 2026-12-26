@@ -1,3 +1,5 @@
+const { describe, beforeEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 describe("Markdown renderer GitHub alerts", () => {
   let renderer;
 
@@ -24,7 +26,7 @@ describe("Markdown renderer GitHub alerts", () => {
     describe(useOriginalParser ? "with marked" : "with markdown-it", () => {
       beforeEach(async () => {
         await lumine.packages.activatePackage("markdown-preview");
-        renderer = require("../lib/renderer");
+        renderer = require("../../lib/renderer");
         lumine.config.set("markdown-preview.useOriginalParser", useOriginalParser);
       });
 
@@ -33,19 +35,20 @@ describe("Markdown renderer GitHub alerts", () => {
         const fragment = await render(markdown);
         const alerts = [...fragment.querySelectorAll("div.markdown-alert")];
 
-        expect(alerts.length).toBe(alertTypes.length);
+        assert.equal(alerts.length, alertTypes.length);
         for (const [index, [, expectedTitle]] of alertTypes.entries()) {
           const alert = alerts[index];
           const title = alert?.querySelector("p.markdown-alert-title");
-          expect(
+          assert.equal(
             alert?.classList.contains(`markdown-alert-${expectedTitle.toLowerCase()}`),
-          ).toBeTrue();
-          expect(title?.textContent.trim()).toBe(expectedTitle);
-          expect(title?.querySelector("svg path")).toBeTruthy();
-          expect(title?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
-          expect(title?.nextElementSibling?.textContent).toBe("Alert body.");
+            true,
+          );
+          assert.equal(title?.textContent.trim(), expectedTitle);
+          assert.ok(title?.querySelector("svg path"));
+          assert.equal(title?.querySelector("svg")?.getAttribute("aria-hidden"), "true");
+          assert.equal(title?.nextElementSibling?.textContent, "Alert body.");
         }
-        expect(fragment.querySelector("blockquote")).toBeNull();
+        assert.equal(fragment.querySelector("blockquote"), null);
       });
 
       it("recognizes escaped, entity-encoded, and raw HTML alert markers", async () => {
@@ -58,19 +61,25 @@ describe("Markdown renderer GitHub alerts", () => {
         const fragment = await render(markdown);
 
         const alerts = [...fragment.querySelectorAll("div.markdown-alert")];
-        expect(alerts.map((alert) => alert.className)).toEqual([
-          "markdown-alert markdown-alert-note",
-          "markdown-alert markdown-alert-tip",
-          "markdown-alert markdown-alert-important",
-          "markdown-alert markdown-alert-warning",
-        ]);
-        expect(alerts.map((alert) => alert.children[1]?.innerHTML)).toEqual([
-          "Escaped marker.",
-          "Encoded marker.",
-          "<strong>HTML with a line break.</strong>",
-          "HTML with a newline.",
-        ]);
-        expect(fragment.querySelector("blockquote")).toBeNull();
+        assert.deepEqual(
+          alerts.map((alert) => alert.className),
+          [
+            "markdown-alert markdown-alert-note",
+            "markdown-alert markdown-alert-tip",
+            "markdown-alert markdown-alert-important",
+            "markdown-alert markdown-alert-warning",
+          ],
+        );
+        assert.deepEqual(
+          alerts.map((alert) => alert.children[1]?.innerHTML),
+          [
+            "Escaped marker.",
+            "Encoded marker.",
+            "<strong>HTML with a line break.</strong>",
+            "HTML with a newline.",
+          ],
+        );
+        assert.equal(fragment.querySelector("blockquote"), null);
       });
 
       it("preserves rendered alert content in the preview and HTML output", async () => {
@@ -88,11 +97,12 @@ describe("Markdown renderer GitHub alerts", () => {
         exported.innerHTML = await renderer.toHTML(markdown);
 
         const alert = preview.querySelector("div.markdown-alert-tip");
-        expect(alert?.querySelector("strong")?.textContent).toBe("Read");
-        expect(alert?.querySelector("a")?.getAttribute("href")).toBe("https://example.com/guide");
-        expect(alert?.querySelector("p:nth-of-type(3)")?.textContent).toBe("Another paragraph.");
-        expect(alert?.querySelector("ul > li")?.textContent).toBe("List item");
-        expect(exported.content.querySelector("div.markdown-alert-tip")?.outerHTML).toBe(
+        assert.equal(alert?.querySelector("strong")?.textContent, "Read");
+        assert.equal(alert?.querySelector("a")?.getAttribute("href"), "https://example.com/guide");
+        assert.equal(alert?.querySelector("p:nth-of-type(3)")?.textContent, "Another paragraph.");
+        assert.equal(alert?.querySelector("ul > li")?.textContent, "List item");
+        assert.equal(
+          exported.content.querySelector("div.markdown-alert-tip")?.outerHTML,
           alert?.outerHTML,
         );
       });
@@ -111,12 +121,13 @@ describe("Markdown renderer GitHub alerts", () => {
         );
 
         const body = fragment.querySelector(".markdown-alert-note > .markdown-alert-title + p");
-        expect(body?.innerHTML.trim()).toMatch(/^First line<br>\s*Second line$/);
-        expect(
+        assert.match(body?.innerHTML.trim(), /^First line<br>\s*Second line$/);
+        assert.equal(
           fragment
             .querySelector(".markdown-alert-tip > .markdown-alert-title + p")
             ?.innerHTML.trim(),
-        ).toBe("Backslash break.");
+          "Backslash break.",
+        );
       });
 
       it("keeps ordinary quotes and literal markers unchanged", async () => {
@@ -145,18 +156,22 @@ describe("Markdown renderer GitHub alerts", () => {
         const fragment = await render(markdown);
         const quotes = [...fragment.querySelectorAll("blockquote")];
 
-        expect(fragment.querySelector(".markdown-alert")).toBeNull();
-        expect(quotes.map((quote) => quote.textContent.trim())).toEqual([
-          "Ordinary quote.",
-          "[!UNKNOWN]\nUnknown type.",
-          "Quoted introduction.\n[!NOTE]",
-          "[!NOTE] Text on the marker line.",
-          "[!NOTE] Formatted text on the marker line.",
-          "[!NOTE]",
-          "[!NOTE]",
-        ]);
-        expect(fragment.querySelector("blockquote code")?.textContent).toBe("[!NOTE]");
-        expect(fragment.querySelector("pre code")?.textContent).toBe(
+        assert.equal(fragment.querySelector(".markdown-alert"), null);
+        assert.deepEqual(
+          quotes.map((quote) => quote.textContent.trim()),
+          [
+            "Ordinary quote.",
+            "[!UNKNOWN]\nUnknown type.",
+            "Quoted introduction.\n[!NOTE]",
+            "[!NOTE] Text on the marker line.",
+            "[!NOTE] Formatted text on the marker line.",
+            "[!NOTE]",
+            "[!NOTE]",
+          ],
+        );
+        assert.equal(fragment.querySelector("blockquote code")?.textContent, "[!NOTE]");
+        assert.equal(
+          fragment.querySelector("pre code")?.textContent,
           "> [!NOTE]\n> Fenced example.\n",
         );
       });
@@ -178,11 +193,13 @@ describe("Markdown renderer GitHub alerts", () => {
           ].join("\n"),
         );
 
-        expect(fragment.querySelector(".markdown-alert")).toBeNull();
-        expect(fragment.querySelector("blockquote > blockquote")?.textContent.trim()).toBe(
+        assert.equal(fragment.querySelector(".markdown-alert"), null);
+        assert.equal(
+          fragment.querySelector("blockquote > blockquote")?.textContent.trim(),
           "[!NOTE]\nInside a quote.",
         );
-        expect(fragment.querySelector("details > blockquote")?.textContent.trim()).toBe(
+        assert.equal(
+          fragment.querySelector("details > blockquote")?.textContent.trim(),
           "[!NOTE]\nInside details.",
         );
       });

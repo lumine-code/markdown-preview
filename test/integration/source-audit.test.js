@@ -1,11 +1,12 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 describe("Markdown source and syntax mapping audit", () => {
   let renderer, helper, languageIds, shipped;
   beforeEach(async () => {
-    jasmine.useRealClock();
     await lumine.packages.activatePackage("markdown-preview");
-    renderer = require("../lib/renderer");
-    helper = require("../lib/extension-helper");
-    languageIds = require("../lib/linguist");
+    renderer = require("../../lib/renderer");
+    helper = require("../../lib/extension-helper");
+    languageIds = require("../../lib/linguist");
     shipped = { ...languageIds };
     lumine.config.set("markdown-preview.useOriginalParser", true);
     lumine.config.set("markdown-preview.syntaxHighlightingLanguageIdentifier", "linguist");
@@ -27,33 +28,38 @@ describe("Markdown source and syntax mapping audit", () => {
       "markdown-preview.customSyntaxHighlightingLanguageIdentifiers",
       "js:source.ruby,private-audit:source.js",
     );
-    expect(helper.scopeForFenceName("js")).toBe("source.ruby");
-    expect(helper.scopeForFenceName("private-audit")).toBe("source.js");
+    assert.equal(helper.scopeForFenceName("js"), "source.ruby");
+    assert.equal(helper.scopeForFenceName("private-audit"), "source.js");
     lumine.config.set("markdown-preview.customSyntaxHighlightingLanguageIdentifiers", "");
-    expect(helper.scopeForFenceName("js")).toBe(shipped);
-    expect(helper.scopeForFenceName("private-audit")).toBe("source.private-audit");
+    assert.equal(helper.scopeForFenceName("js"), shipped);
+    assert.equal(helper.scopeForFenceName("private-audit"), "source.private-audit");
   });
-  it("keeps a language mapping failure literal below its notification heading", () => {
+  it("keeps a language mapping failure literal below its notification heading", (t) => {
     const message = String.raw`Cannot read C:\Projects\[demo]\_mapping <unknown>`;
     const error = new Error(message);
     const originalGet = lumine.config.get.bind(lumine.config);
-    spyOn(lumine.config, "get").and.callFake((key, ...args) => {
+    t.mock.method(lumine.config, "get", (key, ...args) => {
       if (key === "markdown-preview.customSyntaxHighlightingLanguageIdentifiers") throw error;
       return originalGet(key, ...args);
     });
-    const notify = spyOn(lumine.notifications, "addError");
-    expect(helper.scopeForFenceName("js")).toBe(shipped.js);
-    expect(notify).toHaveBeenCalledOnceWith(
-      "Unable to load custom syntax highlighting language identifiers",
-      { detail: error.toString() },
+    const notify = t.mock.method(lumine.notifications, "addError", () => {});
+    assert.equal(helper.scopeForFenceName("js"), shipped.js);
+    assert.deepEqual(
+      notify.mock.calls.map((call) => call.arguments),
+      [
+        [
+          "Unable to load custom syntax highlighting language identifiers",
+          { detail: error.toString() },
+        ],
+      ],
     );
   });
   it("renders a valid null-valued YAML field without failing the complete document", async () => {
     const html = await renderer.toHTML("---\nnullable: null\n---\n# Body", __filename);
     const element = document.createElement("div");
     element.innerHTML = html;
-    expect(element.querySelector("h1").textContent).toBe("Body");
-    expect(element.querySelector("table")).not.toBeNull();
+    assert.equal(element.querySelector("h1").textContent, "Body");
+    assert.notEqual(element.querySelector("table"), null);
   });
   it("renders a valid multiple-class raw code element using its language class", async () => {
     const html = await renderer.toHTML(
@@ -62,7 +68,7 @@ describe("Markdown source and syntax mapping audit", () => {
     );
     const element = document.createElement("div");
     element.innerHTML = html;
-    expect(element.querySelector("pre")).not.toBeNull();
-    expect(element.textContent).toContain("const value = 1;");
+    assert.notEqual(element.querySelector("pre"), null);
+    assert.ok(element.textContent.includes("const value = 1;"));
   });
 });

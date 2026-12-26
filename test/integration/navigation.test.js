@@ -1,9 +1,10 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 describe("Markdown preview navigation", () => {
   let editor, view, adapter, subscription, main;
-  beforeEach(async () => {
-    jasmine.useRealClock();
-    jasmine.attachToDOM(lumine.workspace.getElement());
-    spyOn(lumine.packages, "hasActivatedInitialPackages").and.returnValue(true);
+  beforeEach(async (t) => {
+    window.attachToDOM(lumine.workspace.getElement());
+    t.mock.method(lumine.packages, "hasActivatedInitialPackages", () => true);
     main = (await lumine.packages.activatePackage("markdown-preview")).mainModule;
     await lumine.packages.activatePackage("language-gfm");
     editor = await lumine.workspace.open("outline.md", { opener: "text-editor" });
@@ -19,43 +20,52 @@ describe("Markdown preview navigation", () => {
     subscription?.dispose();
     view?.destroy();
   });
-  it("uses rendered headings, preserves nesting and discards stale destinations", async () => {
-    expect(adapter.handlesItem(view)).toBe(true);
-    expect(adapter.handlesItem(editor)).toBe(false);
+  it("uses rendered headings, preserves nesting and discards stale destinations", async (t) => {
+    assert.equal(adapter.handlesItem(view), true);
+    assert.equal(adapter.handlesItem(editor), false);
     let list;
     subscription = adapter.observeHeaders(view, (rows) => {
       if (rows) list = rows;
     });
-    expect(list.map((h) => h.text)).toEqual(["Title"]);
-    expect(list[0].children.map((h) => h.text)).toEqual(["Same", "Same", "Final item"]);
+    assert.deepEqual(
+      list.map((h) => h.text),
+      ["Title"],
+    );
+    assert.deepEqual(
+      list[0].children.map((h) => h.text),
+      ["Same", "Same", "Final item"],
+    );
     const first = list[0].children[0],
       second = list[0].children[1];
-    expect(first.id).not.toBe(second.id);
-    const scroll = spyOn(second.node, "scrollIntoView");
+    assert.notEqual(first.id, second.id);
+    const scroll = t.mock.method(second.node, "scrollIntoView", () => {});
     adapter.navigateTo(view, second, { focus: false });
-    expect(scroll).toHaveBeenCalledTimes(1);
+    assert.equal(scroll.mock.callCount(), 1);
     editor.setText("# Replacement");
     await view.renderMarkdown();
-    expect(list.map((h) => h.text)).toEqual(["Replacement"]);
+    assert.deepEqual(
+      list.map((h) => h.text),
+      ["Replacement"],
+    );
     adapter.navigateTo(view, second);
-    expect(scroll).toHaveBeenCalledTimes(1);
+    assert.equal(scroll.mock.callCount(), 1);
     view.showError({ message: "Invalid" });
-    expect(list).toEqual([]);
+    assert.deepEqual(list, []);
   });
-  it("tracks the viewport and stops publishing after disposal", async () => {
+  it("tracks the viewport and stops publishing after disposal", async (t) => {
     view.element.style.cssText = "position:absolute;top:0;width:720px;height:280px;";
     editor.setText(
       "# A\n\n" + "Paragraph\n\n".repeat(40) + "## B\n\n" + "Paragraph\n\n".repeat(40),
     );
     await view.renderMarkdown();
-    const publish = jasmine.createSpy("publish");
+    const publish = t.mock.fn();
     subscription = adapter.observeHeaders(view, publish);
-    const child = publish.calls.first().args[0][0].children[0];
+    const child = publish.mock.calls.at(0).arguments[0][0].children[0];
     adapter.navigateTo(view, child);
     await conditionPromise(
       () =>
-        publish.calls
-          .allArgs()
+        publish.mock.calls
+          .map((call) => call.arguments)
           .some(([, opts]) =>
             opts?.stateChanges?.some((change) => change.currentCount && change.path.length === 2),
           ),
@@ -63,9 +73,9 @@ describe("Markdown preview navigation", () => {
       2200,
     );
     subscription.dispose();
-    publish.calls.reset();
+    publish.mock.resetCalls();
     editor.setText("No headings");
     await view.renderMarkdown();
-    expect(publish).not.toHaveBeenCalled();
+    assert.equal(publish.mock.callCount(), 0);
   });
 });

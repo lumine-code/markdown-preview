@@ -1,8 +1,10 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 describe("Markdown front matter safety", () => {
   let renderer;
 
   beforeEach(() => {
-    renderer = require("../lib/renderer");
+    renderer = require("../../lib/renderer");
     lumine.config.set("markdown-preview.useOriginalParser", true);
     delete process.lumineAuditFrontMatter;
   });
@@ -18,10 +20,10 @@ describe("Markdown front matter safety", () => {
         "# Document",
       ].join("\n");
 
-      await expectAsync(renderer.toHTML(source)).toBeRejectedWithError(
-        "JavaScript front matter is not supported",
-      );
-      expect(process.lumineAuditFrontMatter).toBeUndefined();
+      await assert.rejects(renderer.toHTML(source), {
+        message: "JavaScript front matter is not supported",
+      });
+      assert.equal(process.lumineAuditFrontMatter, undefined);
     });
 
     it(`keeps ${language} front matter inert with the built-in renderer`, async () => {
@@ -35,8 +37,8 @@ describe("Markdown front matter safety", () => {
 
       const html = await renderer.toHTML(source);
 
-      expect(html).toContain("Document");
-      expect(process.lumineAuditFrontMatter).toBeUndefined();
+      assert.ok(html.includes("Document"));
+      assert.equal(process.lumineAuditFrontMatter, undefined);
     });
   }
 
@@ -46,14 +48,14 @@ describe("Markdown front matter safety", () => {
       '---json\n{"title":"Safe metadata"}\n---\n# Document',
     ]) {
       const html = await renderer.toHTML(source);
-      expect(html).toContain("Safe metadata");
-      expect(html).toContain("Document");
+      assert.ok(html.includes("Safe metadata"));
+      assert.ok(html.includes("Document"));
     }
   });
 
   it("preserves legacy YAML values and the Markdown body after a CRLF header", () => {
     const yaml = require("js-yaml");
-    const { parseFrontMatter } = require("../lib/front-matter");
+    const { parseFrontMatter } = require("../../lib/front-matter");
     const source = [
       "\uFEFF---yml",
       "date: 2026-12-01",
@@ -66,7 +68,7 @@ describe("Markdown front matter safety", () => {
       "",
     ].join("\r\n");
 
-    expect(parseFrontMatter(source, yaml)).toEqual({
+    assert.deepEqual(parseFrontMatter(source, yaml), {
       content: "# Document\r\n",
       data: {
         date: new Date("2026-12-01T00:00:00.000Z"),
@@ -80,10 +82,12 @@ describe("Markdown front matter safety", () => {
 
   it("renders the body after an explicitly empty YAML document", async () => {
     for (const header of ["...", "# Metadata\r\n... # End\r\n#"]) {
-      expect(await renderer.toHTML(`---\r\n${header}\r\n---\r\n# Document`)).toContain("Document");
+      assert.ok(
+        (await renderer.toHTML(`---\r\n${header}\r\n---\r\n# Document`)).includes("Document"),
+      );
     }
-    await expectAsync(
-      renderer.toHTML("---\n...\nname: Extra\n---\n# Document"),
-    ).toBeRejectedWithError("expected a single document in the stream, but found more");
+    await assert.rejects(renderer.toHTML("---\n...\nname: Extra\n---\n# Document"), {
+      message: "expected a single document in the stream, but found more",
+    });
   });
 });

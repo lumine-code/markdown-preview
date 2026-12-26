@@ -1,14 +1,18 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 describe("Markdown preview footnotes", () => {
+  let mocks;
   for (const useOriginalParser of [true, false]) {
     describe(useOriginalParser ? "with marked" : "with markdown-it", () => {
       let renderer;
       let editor;
       let preview;
 
-      beforeEach(async () => {
-        jasmine.useRealClock();
+      beforeEach(async (t) => {
+        mocks = t.mock;
+
         await lumine.packages.activatePackage("markdown-preview");
-        renderer = require("../lib/renderer");
+        renderer = require("../../lib/renderer");
         lumine.config.set("markdown-preview.useOriginalParser", useOriginalParser);
       });
 
@@ -25,15 +29,15 @@ describe("Markdown preview footnotes", () => {
       function expectLocalTargets(root) {
         for (const link of getFootnoteLinks(root)) {
           const href = link.getAttribute("href");
-          expect(href).toMatch(/^#/);
+          assert.match(href, /^#/);
           const id = href.slice(1);
-          expect(root.querySelectorAll(`#${CSS.escape(id)}`)).toHaveLength(1);
+          assert.equal(root.querySelectorAll(`#${CSS.escape(id)}`).length, 1);
         }
       }
 
       async function openPreview(source) {
-        jasmine.attachToDOM(lumine.views.getView(lumine.workspace));
-        spyOn(lumine.packages, "hasActivatedInitialPackages").and.returnValue(true);
+        window.attachToDOM(lumine.views.getView(lumine.workspace));
+        mocks.method(lumine.packages, "hasActivatedInitialPackages", () => true);
         await lumine.packages.activatePackage("language-gfm");
         editor = await lumine.workspace.open("footnotes.md");
         editor.setText(source);
@@ -46,7 +50,7 @@ describe("Markdown preview footnotes", () => {
         }, "the live preview to finish rendering");
       }
 
-      it("follows notes and returns to each reference in the live preview and preserves the links in standalone HTML", async () => {
+      it("follows notes and returns to each reference in the live preview and preserves the links in standalone HTML", async (t) => {
         await openPreview(
           [
             "## Footnote-1",
@@ -66,39 +70,42 @@ describe("Markdown preview footnotes", () => {
         const { element } = preview;
         const references = [...element.querySelectorAll("a[data-footnote-ref]")];
         const notes = [...element.querySelectorAll(".footnotes li")];
-        expect(references.map((link) => link.textContent)).toEqual(["1", "1", "2", "3"]);
-        expect(notes).toHaveLength(3);
-        expect(notes[0].querySelector("strong").textContent).toBe("note");
-        expect(notes[0].querySelector("p + p").textContent).toContain("Another paragraph.");
+        assert.deepEqual(
+          references.map((link) => link.textContent),
+          ["1", "1", "2", "3"],
+        );
+        assert.equal(notes.length, 3);
+        assert.equal(notes[0].querySelector("strong").textContent, "note");
+        assert.ok(notes[0].querySelector("p + p").textContent.includes("Another paragraph."));
 
         const backrefs = [...notes[0].querySelectorAll("a[data-footnote-backref]")];
-        expect(backrefs.map((link) => link.getAttribute("href"))).toEqual([
-          `#${references[0].id}`,
-          `#${references[1].id}`,
-        ]);
-        spyOn(notes[0], "scrollIntoView");
+        assert.deepEqual(
+          backrefs.map((link) => link.getAttribute("href")),
+          [`#${references[0].id}`, `#${references[1].id}`],
+        );
+        t.mock.method(notes[0], "scrollIntoView", () => {});
         for (const [index, backref] of backrefs.entries()) {
           const reference = references[index];
-          spyOn(reference, "scrollIntoView");
+          t.mock.method(reference, "scrollIntoView", () => {});
           reference.click();
           backref.click();
-          expect(reference.scrollIntoView).toHaveBeenCalledTimes(1);
+          assert.equal(reference.scrollIntoView.mock.callCount(), 1);
         }
-        expect(notes[0].scrollIntoView).toHaveBeenCalledTimes(2);
+        assert.equal(notes[0].scrollIntoView.mock.callCount(), 2);
         expectLocalTargets(element);
 
         const getTargets = (root) =>
           getFootnoteLinks(root).map((link) => link.getAttribute("href"));
         const targets = getTargets(element);
         await preview.renderMarkdown();
-        expect(getTargets(element)).toEqual(targets);
+        assert.deepEqual(getTargets(element), targets);
 
         const exported = new DOMParser().parseFromString(
           await preview.buildStandaloneDocument(),
           "text/html",
         );
-        expect(exported.querySelector(".footnotes li strong").textContent).toBe("note");
-        expect(getTargets(exported)).toEqual(targets);
+        assert.equal(exported.querySelector(".footnotes li strong").textContent, "note");
+        assert.deepEqual(getTargets(exported), targets);
         expectLocalTargets(exported);
       });
 
@@ -107,9 +114,9 @@ describe("Markdown preview footnotes", () => {
 
         function expectNote() {
           const root = preview.element;
-          expect(root.querySelector(".footnotes li")?.textContent).toContain("Actual note.");
-          expect(root.querySelector("code")?.textContent).toBe("[^1]: literal");
-          expect(getFootnoteLinks(root)).toHaveLength(2);
+          assert.ok(root.querySelector(".footnotes li")?.textContent.includes("Actual note."));
+          assert.equal(root.querySelector("code")?.textContent, "[^1]: literal");
+          assert.equal(getFootnoteLinks(root).length, 2);
           expectLocalTargets(root);
         }
 
@@ -129,9 +136,9 @@ describe("Markdown preview footnotes", () => {
         template.innerHTML = await renderer.toHTML(source);
 
         const note = template.content.querySelector(".footnotes li");
-        expect(note.querySelector("span").textContent).toBe("Safe text");
-        expect(note.querySelector("[onclick], [onerror], a[href^='javascript:']")).toBeNull();
-        expect(getFootnoteLinks(template.content)).toHaveLength(2);
+        assert.equal(note.querySelector("span").textContent, "Safe text");
+        assert.equal(note.querySelector("[onclick], [onerror], a[href^='javascript:']"), null);
+        assert.equal(getFootnoteLinks(template.content).length, 2);
         expectLocalTargets(template.content);
       });
 
@@ -155,17 +162,18 @@ describe("Markdown preview footnotes", () => {
 
         for (const root of [preview.element, exported.body]) {
           const notes = [...root.querySelectorAll(".footnotes li")];
-          expect(notes).toHaveLength(2);
-          expect(root.textContent).not.toContain("This note is unreachable");
+          assert.equal(notes.length, 2);
+          assert.ok(!root.textContent.includes("This note is unreachable"));
           const nested = root.querySelector(".footnotes a[data-footnote-ref]");
-          expect(nested?.textContent).toBe("2");
+          assert.equal(nested?.textContent, "2");
           const inner = notes.find((note) => `#${note.id}` === nested?.getAttribute("href"));
-          expect(inner?.textContent).toContain("This note is reachable.");
+          assert.ok(inner?.textContent.includes("This note is reachable."));
           const innerBacklinks = [...(inner?.querySelectorAll("a[data-footnote-backref]") ?? [])];
-          expect(innerBacklinks.map((link) => link.getAttribute("href"))).toEqual([
-            `#${nested?.id}`,
-          ]);
-          expect(innerBacklinks[0]?.querySelector("sup")).toBeNull();
+          assert.deepEqual(
+            innerBacklinks.map((link) => link.getAttribute("href")),
+            [`#${nested?.id}`],
+          );
+          assert.equal(innerBacklinks[0]?.querySelector("sup"), null);
           expectLocalTargets(root);
         }
       });
@@ -179,8 +187,9 @@ describe("Markdown preview footnotes", () => {
         const template = document.createElement("template");
         template.innerHTML = await renderer.toHTML(source);
 
-        expect(template.content.querySelector(".footnotes")).toBeNull();
-        expect(template.content.textContent.trim()).toBe(
+        assert.equal(template.content.querySelector(".footnotes"), null);
+        assert.equal(
+          template.content.textContent.trim(),
           "Missing[^missing], escaped[^1] and [^1].",
         );
       });
@@ -191,8 +200,8 @@ describe("Markdown preview footnotes", () => {
           await renderer.toHTML(source),
           "text/html",
         );
-        expect(exported.querySelector(".footnotes")).toBeNull();
-        expect(exported.body.textContent.trim()).toBe("Ordinary text.");
+        assert.equal(exported.querySelector(".footnotes"), null);
+        assert.equal(exported.body.textContent.trim(), "Ordinary text.");
       });
     });
   }

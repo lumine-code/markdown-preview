@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 /*
  * decaffeinate suggestions:
  * DS102: Remove unnecessary code created because of implicit returns
@@ -13,11 +15,10 @@ describe("MarkdownPreviewView", function () {
   let MarkdownPreviewView;
   let renderer;
 
-  beforeEach(async () => {
+  beforeEach(async (testContext) => {
     // Makes _.debounce work
-    jasmine.useRealClock();
 
-    spyOn(lumine.packages, "hasActivatedInitialPackages").and.returnValue(true);
+    testContext.mock.method(lumine.packages, "hasActivatedInitialPackages", () => true);
 
     await lumine.packages.activatePackage(
       path.dirname(require.resolve("language-ruby/package.json")),
@@ -25,12 +26,12 @@ describe("MarkdownPreviewView", function () {
     await lumine.packages.activatePackage("language-javascript");
     await lumine.packages.activatePackage("language-text");
     await lumine.packages.activatePackage("markdown-preview");
-    MarkdownPreviewView = require("../lib/markdown-preview-view");
-    renderer = require("../lib/renderer");
+    MarkdownPreviewView = require("../../lib/markdown-preview-view");
+    renderer = require("../../lib/renderer");
 
     const filePath = lumine.project.getDirectories()[0].resolve("subdir/file.markdown");
     preview = new MarkdownPreviewView({ filePath });
-    jasmine.attachToDOM(preview.element);
+    window.attachToDOM(preview.element);
   });
 
   afterEach(() => preview.destroy());
@@ -47,7 +48,7 @@ describe("MarkdownPreviewView", function () {
     preview.element.scrollTop = 0;
     const height =
       preview.element.clientHeight - lumine.scrollbars.getGeometry(preview.element).scrollEndInset;
-    expect(height).toBeGreaterThan(0);
+    assert.ok(height > 0);
     for (const type of ["keydown", "keyup"])
       preview.element.dispatchEvent(
         new KeyboardEvent(type, {
@@ -58,10 +59,10 @@ describe("MarkdownPreviewView", function () {
           cancelable: true,
         }),
       );
-    expect(preview.element.scrollTop).toBeNear(height / 4);
+    assert.ok(Math.abs(preview.element.scrollTop - height / 4) <= 1);
     const top = preview.element.scrollTop;
     await lumine.commands.dispatch(preview.element, "core:scroll-up-precisely");
-    expect(preview.element.scrollTop).toBeNear(top - height / 16);
+    assert.ok(Math.abs(preview.element.scrollTop - (top - height / 16)) <= 1);
   });
 
   it("starts a new step from the position set by intervening page navigation", async () => {
@@ -77,22 +78,22 @@ describe("MarkdownPreviewView", function () {
     lumine.commands.dispatch(port, "core:scroll-down");
     lumine.commands.dispatch(port, "core:page-down");
     const top = port.scrollTop;
-    expect(preview.scrollNavigation.active).toBeFalse();
+    assert.equal(preview.scrollNavigation.active, false);
     lumine.commands.dispatch(port, "core:scroll-down");
     await preview.scrollNavigation.finished;
-    expect(port.scrollTop).toBeNear(top + height / 4);
+    assert.ok(Math.abs(port.scrollTop - (top + height / 4)) <= 1);
   });
 
-  it("keeps ordinary page navigation on Core without the step controller", async () => {
+  it("keeps ordinary page navigation on Core without the step controller", async (testContext) => {
     const scrollbars = lumine.scrollbars;
     scrollbars.createPageScroller = undefined;
-    const bindNavigation = spyOn(scrollbars, "bindNavigation");
+    const bindNavigation = testContext.mock.method(scrollbars, "bindNavigation", () => {});
     let legacy;
     try {
       legacy = new MarkdownPreviewView({ filePath: preview.getPath() });
       await legacy.renderMarkdown();
       const port = legacy.element;
-      jasmine.attachToDOM(port);
+      window.attachToDOM(port);
       port.style.cssText = "position:fixed;top:0;left:0;width:500px;height:240px;overflow:auto";
       const extra = document.createElement("div");
       extra.style.height = "1600px";
@@ -100,33 +101,34 @@ describe("MarkdownPreviewView", function () {
       port.scrollTop = 0;
 
       await lumine.commands.dispatch(port, "core:page-down");
-      expect(bindNavigation).not.toHaveBeenCalled();
-      expect(port.offsetHeight).toBeGreaterThan(0);
-      expect(port.scrollTop).toBe(port.offsetHeight);
+      assert.equal(bindNavigation.mock.callCount(), 0);
+      assert.ok(port.offsetHeight > 0);
+      assert.equal(port.scrollTop, port.offsetHeight);
     } finally {
       delete scrollbars.createPageScroller;
       legacy?.destroy();
     }
   });
 
-  it("retires in-flight copies and PDF exports when the preview switches files", async () => {
+  it("retires in-flight copies and PDF exports when the preview switches files", async (testContext) => {
     await preview.renderMarkdown();
     const held = Promise.withResolvers();
-    const render = spyOn(renderer, "toHTML").and.returnValue(held.promise);
-    const copy = spyOn(lumine.clipboard, "write");
-    const print = spyOn(lumine.application, "printToPDF");
+    const render = testContext.mock.method(renderer, "toHTML", () => held.promise);
+    const copy = testContext.mock.method(lumine.clipboard, "write", () => {});
+    const print = testContext.mock.method(lumine.application, "printToPDF", () => {});
     const requests = [preview.copyToClipboard(), preview.exportToPDF("unpublished.pdf")];
     try {
-      await conditionPromise(() => render.calls.count() === 2, "both HTML renderers started");
+      await conditionPromise(() => render.mock.callCount() === 2, "both HTML renderers started");
       preview.setPath(lumine.project.getDirectories()[0].resolve("subdir/code-block.md"));
-      for (const args of render.calls.allArgs()) expect(args[3].signal.aborted).toBeTrue();
+      for (const args of render.mock.calls.map((call) => call.arguments))
+        assert.equal(args[3].signal.aborted, true);
       await Promise.all(requests);
     } finally {
       held.resolve("<p>Previous file</p>");
       await Promise.allSettled(requests);
     }
-    expect(copy).not.toHaveBeenCalled();
-    expect(print).not.toHaveBeenCalled();
+    assert.equal(copy.mock.callCount(), 0);
+    assert.equal(print.mock.callCount(), 0);
   });
 
   it("copies the rendered viewport into an independent preview that survives its sibling", async () => {
@@ -134,36 +136,36 @@ describe("MarkdownPreviewView", function () {
     preview.element.style.maxHeight = "10px";
     preview.element.scrollTop = 10;
     const scrollTop = preview.element.scrollTop;
-    expect(scrollTop).toBeGreaterThan(0);
+    assert.ok(scrollTop > 0);
     const copy = preview.copy();
     const second = copy.copy();
     try {
       copy.element.style.maxHeight = "10px";
-      jasmine.attachToDOM(copy.element);
+      window.attachToDOM(copy.element);
       await copy.renderMarkdown();
-      expect(copy.element).not.toBe(preview.element);
-      expect(copy.element.scrollTop).toBe(scrollTop);
+      assert.notEqual(copy.element, preview.element);
+      assert.equal(copy.element.scrollTop, scrollTop);
       second.element.style.maxHeight = "10px";
-      jasmine.attachToDOM(second.element);
+      window.attachToDOM(second.element);
       await second.renderMarkdown();
-      expect(second.element).not.toBe(copy.element);
-      expect(second.element.scrollTop).toBe(scrollTop);
+      assert.notEqual(second.element, copy.element);
+      assert.equal(second.element.scrollTop, scrollTop);
       preview.destroy();
-      expect(copy.destroyed).not.toBe(true);
+      assert.notEqual(copy.destroyed, true);
       await copy.renderMarkdown();
-      expect(copy.element.querySelector(".emoji")).not.toBeNull();
+      assert.notEqual(copy.element.querySelector(".emoji"), null);
     } finally {
       copy.destroy();
       second.destroy();
     }
   });
 
-  it("keeps a viewport changed while a copied preview is finishing its first render", async () => {
+  it("keeps a viewport changed while a copied preview is finishing its first render", async (testContext) => {
     await preview.renderMarkdown();
     preview.element.style.maxHeight = "10px";
     preview.element.scrollTop = 24;
     let finish;
-    spyOn(renderer, "toDOMFragment").and.callFake(async () => {
+    testContext.mock.method(renderer, "toDOMFragment", async () => {
       const fragment = document.createDocumentFragment();
       const content = document.createElement("div");
       content.style.height = "1200px";
@@ -179,14 +181,14 @@ describe("MarkdownPreviewView", function () {
     const copy = preview.copy();
     try {
       copy.element.style.maxHeight = "10px";
-      jasmine.attachToDOM(copy.element);
+      window.attachToDOM(copy.element);
       const render = copy.renderMarkdown();
       await conditionPromise(() => Boolean(finish));
       copy.element.scrollTop = 5;
-      expect(copy.element.scrollTop).toBe(5);
+      assert.equal(copy.element.scrollTop, 5);
       finish();
       await render;
-      expect(copy.element.scrollTop).toBe(5);
+      assert.equal(copy.element.scrollTop, 5);
     } finally {
       finish?.();
       copy.destroy();
@@ -196,15 +198,15 @@ describe("MarkdownPreviewView", function () {
   describe("::constructor", function () {
     it("shows a loading spinner and renders the markdown", async () => {
       preview.showLoading();
-      expect(preview.element.querySelector(".markdown-spinner")).toBeDefined();
+      assert.notEqual(preview.element.querySelector(".markdown-spinner"), undefined);
 
       await preview.renderMarkdown();
-      expect(preview.element.querySelector(".emoji")).toBeDefined();
+      assert.notEqual(preview.element.querySelector(".emoji"), undefined);
     });
 
     it("shows an error message when there is an error", function () {
       preview.showError("Not a real file");
-      expect(preview.element.textContent).toMatch("Failed");
+      assert.match(preview.element.textContent, new RegExp("Failed"));
     });
 
     it("rerenders the markdown and the scrollTop stays the same", async () => {
@@ -212,15 +214,15 @@ describe("MarkdownPreviewView", function () {
 
       preview.element.style.maxHeight = "10px";
       preview.element.scrollTop = 24;
-      expect(preview.element.scrollTop).toBe(24);
+      assert.equal(preview.element.scrollTop, 24);
 
       await preview.renderMarkdown();
-      expect(preview.element.scrollTop).toBe(24);
+      assert.equal(preview.element.scrollTop, 24);
     });
   });
 
   describe("in-page anchor links", function () {
-    it("uses GitHub-compatible heading ids with the original parser", async function () {
+    it("uses GitHub-compatible heading ids with the original parser", async function (testContext) {
       lumine.config.set("markdown-preview.useOriginalParser", true);
       const html = await renderer.toHTML(
         [
@@ -249,16 +251,16 @@ describe("MarkdownPreviewView", function () {
       const htmlTarget = preview.element.querySelector("#user-content-helloworld");
       const entityLink = preview.element.querySelector('a[href="#caf%C3%A9"]');
       const entityTarget = preview.element.querySelector("#user-content-café");
-      spyOn(launchTarget, "scrollIntoView");
-      spyOn(entityTarget, "scrollIntoView");
+      testContext.mock.method(launchTarget, "scrollIntoView", () => {});
+      testContext.mock.method(entityTarget, "scrollIntoView", () => {});
 
       launchLink.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
       entityLink.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
 
-      expect(launchTarget.scrollIntoView).toHaveBeenCalled();
-      expect(entityTarget.scrollIntoView).toHaveBeenCalled();
-      expect(titleTarget).not.toBeNull();
-      expect(htmlTarget).not.toBeNull();
+      assert.ok(launchTarget.scrollIntoView.mock.callCount() > 0);
+      assert.ok(entityTarget.scrollIntoView.mock.callCount() > 0);
+      assert.notEqual(titleTarget, null);
+      assert.notEqual(htmlTarget, null);
     });
 
     it("resets original parser heading ids between renders", async function () {
@@ -269,13 +271,13 @@ describe("MarkdownPreviewView", function () {
       const secondRender = await renderer.toHTML(markdown);
 
       for (const html of [firstRender, secondRender]) {
-        expect(html).toContain('id="user-content-repeated"');
-        expect(html).toContain('id="user-content-repeated-1"');
-        expect(html).not.toContain('id="user-content-repeated-2"');
+        assert.ok(html.includes('id="user-content-repeated"'));
+        assert.ok(html.includes('id="user-content-repeated-1"'));
+        assert.ok(!html.includes('id="user-content-repeated-2"'));
       }
     });
 
-    it("prefers the generated prefixed id over a colliding raw id", function () {
+    it("prefers the generated prefixed id over a colliding raw id", function (testContext) {
       preview.element.innerHTML = [
         '<a href="#user-content-foo">User content foo</a>',
         '<h2 id="user-content-foo">Foo</h2>',
@@ -284,46 +286,46 @@ describe("MarkdownPreviewView", function () {
       const anchor = preview.element.querySelector('a[href="#user-content-foo"]');
       const rawTarget = preview.element.querySelector("#user-content-foo");
       const prefixedTarget = preview.element.querySelector("#user-content-user-content-foo");
-      spyOn(rawTarget, "scrollIntoView");
-      spyOn(prefixedTarget, "scrollIntoView");
+      testContext.mock.method(rawTarget, "scrollIntoView", () => {});
+      testContext.mock.method(prefixedTarget, "scrollIntoView", () => {});
 
       anchor.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
 
-      expect(prefixedTarget.scrollIntoView).toHaveBeenCalled();
-      expect(rawTarget.scrollIntoView).not.toHaveBeenCalled();
+      assert.ok(prefixedTarget.scrollIntoView.mock.callCount() > 0);
+      assert.equal(rawTarget.scrollIntoView.mock.callCount(), 0);
     });
 
-    it("scrolls to the matching heading when a fragment link is clicked", function () {
+    it("scrolls to the matching heading when a fragment link is clicked", function (testContext) {
       preview.element.innerHTML =
         '<p><a href="#install">Install</a></p><h2 id="install">Install</h2>';
       const anchor = preview.element.querySelector('a[href="#install"]');
       const target = preview.element.querySelector("#install");
-      spyOn(target, "scrollIntoView");
+      testContext.mock.method(target, "scrollIntoView", () => {});
 
       anchor.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
 
-      expect(target.scrollIntoView).toHaveBeenCalled();
+      assert.ok(target.scrollIntoView.mock.callCount() > 0);
     });
 
-    it("scrolls to a safely prefixed GitHub heading", function () {
+    it("scrolls to a safely prefixed GitHub heading", function (testContext) {
       preview.element.innerHTML =
         '<p><a href="#title">Title</a></p><h2 id="user-content-title">Title</h2>';
       const anchor = preview.element.querySelector('a[href="#title"]');
       const target = preview.element.querySelector("#user-content-title");
-      spyOn(target, "scrollIntoView");
+      testContext.mock.method(target, "scrollIntoView", () => {});
 
       anchor.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
 
-      expect(target.scrollIntoView).toHaveBeenCalled();
+      assert.ok(target.scrollIntoView.mock.callCount() > 0);
     });
 
     it("does nothing when the fragment has no matching target", function () {
       preview.element.innerHTML = '<p><a href="#missing">Missing</a></p>';
       const anchor = preview.element.querySelector('a[href="#missing"]');
 
-      expect(() =>
+      assert.doesNotThrow(() =>
         anchor.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })),
-      ).not.toThrow();
+      );
     });
   });
 
@@ -338,8 +340,8 @@ describe("MarkdownPreviewView", function () {
 
     it("recreates the preview when serialized/deserialized", function () {
       newPreview = lumine.deserializers.deserialize(preview.serialize());
-      jasmine.attachToDOM(newPreview.element);
-      expect(newPreview.getPath()).toBe(preview.getPath());
+      window.attachToDOM(newPreview.element);
+      assert.equal(newPreview.getPath(), preview.getPath());
     });
 
     it("does not recreate a preview when the file no longer exists", async () => {
@@ -356,7 +358,7 @@ describe("MarkdownPreviewView", function () {
       fs.removeSync(filePath);
 
       newPreview = lumine.deserializers.deserialize(serialized);
-      expect(newPreview).toBeUndefined();
+      assert.equal(newPreview, undefined);
     });
 
     it("serializes the editor id when opened for an editor", async () => {
@@ -368,12 +370,12 @@ describe("MarkdownPreviewView", function () {
         editorId: lumine.workspace.getActiveTextEditor().id,
       });
 
-      jasmine.attachToDOM(preview.element);
-      expect(preview.getPath()).toBe(lumine.workspace.getActiveTextEditor().getPath());
+      window.attachToDOM(preview.element);
+      assert.equal(preview.getPath(), lumine.workspace.getActiveTextEditor().getPath());
 
       newPreview = lumine.deserializers.deserialize(preview.serialize());
-      jasmine.attachToDOM(newPreview.element);
-      expect(newPreview.getPath()).toBe(preview.getPath());
+      window.attachToDOM(newPreview.element);
+      assert.equal(newPreview.getPath(), preview.getPath());
     });
   });
 
@@ -385,13 +387,13 @@ describe("MarkdownPreviewView", function () {
     it("removes line decorations on rendered code blocks", function () {
       const editor = preview.element.querySelector("lumine-text-editor[data-grammar='text plain']");
       const decorations = editor.getModel().getDecorations({ class: "cursor-line", type: "line" });
-      expect(decorations.length).toBe(0);
+      assert.equal(decorations.length, 0);
     });
 
     it("sets the editors as read-only", function () {
       preview.element
         .querySelectorAll("lumine-text-editor")
-        .forEach((editorElement) => expect(editorElement.getAttribute("tabindex")).toBeNull());
+        .forEach((editorElement) => assert.equal(editorElement.getAttribute("tabindex"), null));
     });
 
     describe("when the code block's fence name has a matching grammar", function () {
@@ -399,21 +401,27 @@ describe("MarkdownPreviewView", function () {
         const rubyEditor = preview.element.querySelector(
           "lumine-text-editor[data-grammar='source ruby']",
         );
-        expect(rubyEditor.getModel().getText()).toBe(`\
+        assert.equal(
+          rubyEditor.getModel().getText(),
+          `\
 def func
   x = 1
 end\
-`);
+`,
+        );
 
         // nested in a list item
         const jsEditor = preview.element.querySelector(
           "lumine-text-editor[data-grammar='source js']",
         );
-        expect(jsEditor.getModel().getText()).toBe(`\
+        assert.equal(
+          jsEditor.getModel().getText(),
+          `\
 if a === 3 {
 b = 5
 }\
-`);
+`,
+        );
       });
     });
 
@@ -422,16 +430,19 @@ b = 5
         const plainEditor = preview.element.querySelector(
           "lumine-text-editor[data-grammar='text plain']",
         );
-        expect(plainEditor.getModel().getText()).toBe(`\
+        assert.equal(
+          plainEditor.getModel().getText(),
+          `\
 function f(x) {
   return x++;
 }\
-`);
+`,
+        );
       });
     });
 
     describe("when an editor cannot find the grammar that is later loaded", () => {
-      it("updates the editor grammar", async () => {
+      it("updates the editor grammar", { timeout: 120000 }, async () => {
         // Assert on the editor models, not on render counts or on the
         // `data-grammar` attribute: re-renders arrive on a debounce and can
         // coalesce, and the attribute only refreshes when the editor
@@ -464,12 +475,15 @@ function f(x) {
         const rubyEditor = Array.from(preview.element.querySelectorAll("lumine-text-editor")).find(
           (element) => element.getModel().getGrammar().scopeName === "source.ruby",
         );
-        expect(rubyEditor.getModel().getText()).toBe(`\
+        assert.equal(
+          rubyEditor.getModel().getText(),
+          `\
 def func
   x = 1
 end\
-`);
-      }, 120000);
+`,
+        );
+      });
     });
   });
 
@@ -481,7 +495,8 @@ end\
     describe("when the image uses a relative path", function () {
       it("resolves to a path relative to the file", function () {
         const image = preview.element.querySelector("img[alt=Image1]");
-        expect(image.getAttribute("src")).toBe(
+        assert.equal(
+          image.getAttribute("src"),
           lumine.project.getDirectories()[0].resolve("subdir/image1.png"),
         );
       });
@@ -490,7 +505,8 @@ end\
     describe("when the image uses an absolute path that does not exist", function () {
       it("resolves to a path relative to the project root", function () {
         const image = preview.element.querySelector("img[alt=Image2]");
-        expect(image.getAttribute("src")).toBe(
+        assert.equal(
+          image.getAttribute("src"),
           lumine.project.getDirectories()[0].resolve("tmp/image2.png"),
         );
       });
@@ -507,11 +523,12 @@ end\
         // valid link on Windows too (backslashes get percent-encoded).
         fs.writeFileSync(filePath, `![absolute](${filePath.replace(/\\/g, "/")})`);
         preview = new MarkdownPreviewView({ filePath });
-        jasmine.attachToDOM(preview.element);
+        window.attachToDOM(preview.element);
 
         await preview.renderMarkdown();
 
-        expect(preview.element.querySelector("img[alt=absolute]").getAttribute("src")).toBe(
+        assert.equal(
+          preview.element.querySelector("img[alt=absolute]").getAttribute("src"),
           filePath,
         );
       });
@@ -525,17 +542,17 @@ end\
       const filePath = path.join(temp.mkdirSync("lumine"), "foo.md");
       fs.writeFileSync(filePath, `![absolute](${filePath})`);
       preview = new MarkdownPreviewView({ filePath });
-      jasmine.attachToDOM(preview.element);
+      window.attachToDOM(preview.element);
 
       await preview.renderMarkdown();
 
-      expect(preview.element.querySelector("img[alt=absolute]").src).toMatch("");
+      assert.match(preview.element.querySelector("img[alt=absolute]").src, new RegExp(""));
     });
 
     describe("when the image uses a web URL", function () {
       it("doesn't change the URL", function () {
         const image = preview.element.querySelector("img[alt=Image3]");
-        expect(image.src).toBe("http://github.com/image3.png");
+        assert.equal(image.src, "http://github.com/image3.png");
       });
     });
   });
@@ -547,7 +564,7 @@ end\
 
         await preview.renderMarkdown();
 
-        expect(preview.element.querySelectorAll("p:last-child br").length).toBe(0);
+        assert.equal(preview.element.querySelectorAll("p:last-child br").length, 0);
       });
     });
 
@@ -557,7 +574,7 @@ end\
 
         await preview.renderMarkdown();
 
-        expect(preview.element.querySelectorAll("p:last-child br").length).toBe(1);
+        assert.equal(preview.element.querySelectorAll("p:last-child br").length, 1);
       });
     });
   });
@@ -568,10 +585,12 @@ end\
 
       await preview.renderMarkdown();
 
-      expect([...preview.element.querySelectorAll("table th")].map((el) => el.textContent)).toEqual(
+      assert.deepEqual(
+        [...preview.element.querySelectorAll("table th")].map((el) => el.textContent),
         ["variable1", "array", "object", "key"],
       );
-      expect([...preview.element.querySelectorAll("table td")].map((el) => el.textContent)).toEqual(
+      assert.deepEqual(
+        [...preview.element.querySelectorAll("table td")].map((el) => el.textContent),
         ["value1", "foo,bar", "keyvalue2", "value2"],
       );
     });
@@ -579,8 +598,7 @@ end\
 
   describe("text selections", function () {
     it("adds the `has-selection` class to the preview depending on if there is a text selection", async () => {
-      jasmine.useRealClock();
-      expect(preview.element.classList.contains("has-selection")).toBe(false);
+      assert.equal(preview.element.classList.contains("has-selection"), false);
       await conditionPromise(() => document.querySelector("lumine-text-editor"));
       const selection = window.getSelection();
       selection.removeAllRanges();
@@ -596,16 +614,15 @@ end\
 
   describe("when core:save-as is triggered", function () {
     beforeEach(async () => {
-      jasmine.useRealClock();
       preview.destroy();
       const filePath = lumine.project.getDirectories()[0].resolve("subdir/code-block.md");
       preview = new MarkdownPreviewView({ filePath });
       // Add to workspace for core:save-as command to be propagated up to the workspace
       await lumine.workspace.open(preview);
-      jasmine.attachToDOM(lumine.views.getView(lumine.workspace));
+      window.attachToDOM(lumine.views.getView(lumine.workspace));
     });
 
-    it("saves the rendered HTML and opens it", async () => {
+    it("saves the rendered HTML and opens it", async (testContext) => {
       const outputPath = fs.realpathSync(temp.mkdirSync()) + "output.html";
 
       const createRule = (selector, css) => ({
@@ -632,15 +649,15 @@ end\
 
       await preview.renderMarkdown();
 
-      expect(fs.isFileSync(outputPath)).toBe(false);
-      spyOn(preview, "getSaveDialogOptions").and.returnValue({
+      assert.equal(fs.isFileSync(outputPath), false);
+      testContext.mock.method(preview, "getSaveDialogOptions", () => ({
         defaultPath: outputPath,
-      });
-      spyOn(lumine.workspace.getMainWindow(), "showSaveDialog").and.callFake((options) =>
+      }));
+      testContext.mock.method(lumine.workspace.getMainWindow(), "showSaveDialog", (options) =>
         Promise.resolve({ canceled: false, filePath: options.defaultPath }),
       );
-      spyOn(preview, "getDocumentStyleSheets").and.returnValue(markdownPreviewStyles);
-      spyOn(preview, "getTextEditorStyles").and.returnValue(lumineTextEditorStyles);
+      testContext.mock.method(preview, "getDocumentStyleSheets", () => markdownPreviewStyles);
+      testContext.mock.method(preview, "getTextEditorStyles", () => lumineTextEditorStyles);
 
       await lumine.commands.dispatch(preview.element, "core:save-as");
 
@@ -651,19 +668,22 @@ end\
 
       const element = document.createElement("div");
       element.innerHTML = fs.readFileSync(outputPath);
-      expect(element.querySelector("h1").innerText).toBe("Code Block");
-      expect(
+      assert.equal(element.querySelector("h1").innerText, "Code Block");
+      assert.equal(
         element.querySelector(".line .syntax--source.syntax--js .syntax--constant.syntax--numeric")
           .innerText,
-      ).toBe("3");
-      expect(
+        "3",
+      );
+      assert.equal(
         element.querySelector(".line .syntax--source.syntax--js .syntax--keyword.syntax--control")
           .innerText,
-      ).toBe("if");
-      expect(
+        "if",
+      );
+      assert.equal(
         element.querySelector(".line .syntax--source.syntax--js .syntax--constant.syntax--numeric")
           .innerText,
-      ).toBe("3");
+        "3",
+      );
     });
 
     // Three ways the exported document used to stop looking like the preview it
@@ -687,16 +707,18 @@ end\
       it("omits the GitHub-style attribute exactly when the preview does", async () => {
         preview.element.removeAttribute("data-use-github-style");
 
-        expect(bodyTagOf(await preview.buildStandaloneDocument())).not.toContain(
-          "data-use-github-style",
+        assert.ok(
+          !bodyTagOf(await preview.buildStandaloneDocument()).includes("data-use-github-style"),
         );
       });
 
       it("carries the GitHub-style attribute when the preview has one", async () => {
         preview.element.setAttribute("data-use-github-style", "dark");
 
-        expect(bodyTagOf(await preview.buildStandaloneDocument())).toContain(
-          'data-use-github-style="dark"',
+        assert.ok(
+          bodyTagOf(await preview.buildStandaloneDocument()).includes(
+            'data-use-github-style="dark"',
+          ),
         );
       });
 
@@ -708,12 +730,12 @@ end\
 
         const resolved = preview.resolveThemeVariables(css);
 
-        expect(resolved.startsWith(":root {")).toBe(true);
-        expect(resolved).toContain("--markdown-preview-border: #abcdef;");
+        assert.equal(resolved.startsWith(":root {"), true);
+        assert.ok(resolved.includes("--markdown-preview-border: #abcdef;"));
       });
 
       it("declares nothing when the rules reference no custom properties", () => {
-        expect(preview.resolveThemeVariables(".markdown-preview { color: red; }")).toBe("");
+        assert.equal(preview.resolveThemeVariables(".markdown-preview { color: red; }"), "");
       });
 
       // A code block used to be appended twice when the render raced the
@@ -724,7 +746,7 @@ end\
         element.innerHTML = exported.slice(exported.indexOf("<body"));
 
         // code-block.md fences exactly three lines.
-        expect(element.querySelectorAll("pre.editor-colors .line").length).toBe(3);
+        assert.equal(element.querySelectorAll("pre.editor-colors .line").length, 3);
       });
     });
 
@@ -747,11 +769,11 @@ end\
       });
 
       it("returns an array containing lumine-text-editor css style strings", function () {
-        expect(extractedStyles.indexOf(textEditorStyle)).toBeGreaterThan(-1);
+        assert.ok(extractedStyles.indexOf(textEditorStyle) > -1);
       });
 
       it("does not return other styles", function () {
-        expect(extractedStyles.indexOf(unrelatedStyle)).toBe(-1);
+        assert.equal(extractedStyles.indexOf(unrelatedStyle), -1);
       });
     });
   });
@@ -763,34 +785,37 @@ end\
 
       const filePath = lumine.project.getDirectories()[0].resolve("subdir/code-block.md");
       preview = new MarkdownPreviewView({ filePath });
-      jasmine.attachToDOM(preview.element);
+      window.attachToDOM(preview.element);
 
       await preview.renderMarkdown();
     });
 
     describe("when there is no text selected", function () {
       it("copies the rendered HTML of the entire Markdown document to the clipboard", async () => {
-        expect(lumine.clipboard.read()).toBe("initial clipboard content");
+        assert.equal(lumine.clipboard.read(), "initial clipboard content");
 
         await lumine.commands.dispatch(preview.element, "core:copy");
 
         const element = document.createElement("div");
         element.innerHTML = lumine.clipboard.read();
-        expect(element.querySelector("h1").innerText).toBe("Code Block");
-        expect(
+        assert.equal(element.querySelector("h1").innerText, "Code Block");
+        assert.equal(
           element.querySelector(
             ".line .syntax--source.syntax--js .syntax--constant.syntax--numeric",
           ).innerText,
-        ).toBe("3");
-        expect(
+          "3",
+        );
+        assert.equal(
           element.querySelector(".line .syntax--source.syntax--js .syntax--keyword.syntax--control")
             .innerText,
-        ).toBe("if");
-        expect(
+          "if",
+        );
+        assert.equal(
           element.querySelector(
             ".line .syntax--source.syntax--js .syntax--constant.syntax--numeric",
           ).innerText,
-        ).toBe("3");
+          "3",
+        );
       });
     });
 
@@ -807,12 +832,15 @@ end\
         // Windows' clipboard normalizes line endings to CRLF on the round-trip.
         const clipboardText = lumine.clipboard.read().replace(/\r\n/g, "\n");
 
-        expect(clipboardText).toBe(`\
+        assert.equal(
+          clipboardText,
+          `\
 if a === 3 {
   b = 5
 }
 enc\
-`);
+`,
+        );
       });
     });
   });
@@ -821,14 +849,14 @@ enc\
     it("selects the entire Markdown preview", async () => {
       const filePath = lumine.project.getDirectories()[0].resolve("subdir/code-block.md");
       const preview2 = new MarkdownPreviewView({ filePath });
-      jasmine.attachToDOM(preview2.element);
+      window.attachToDOM(preview2.element);
 
       await preview.renderMarkdown();
 
       {
         lumine.commands.dispatch(preview.element, "markdown-preview:select-all");
         const { commonAncestorContainer } = window.getSelection().getRangeAt(0);
-        expect(commonAncestorContainer).toEqual(preview.element);
+        assert.deepEqual(commonAncestorContainer, preview.element);
       }
 
       await preview2.renderMarkdown();
@@ -836,9 +864,9 @@ enc\
       {
         lumine.commands.dispatch(preview2.element, "markdown-preview:select-all");
         const selection = window.getSelection();
-        expect(selection.rangeCount).toBe(1);
+        assert.equal(selection.rangeCount, 1);
         const { commonAncestorContainer } = selection.getRangeAt(0);
-        expect(commonAncestorContainer).toEqual(preview2.element);
+        assert.deepEqual(commonAncestorContainer, preview2.element);
       }
       preview2.destroy();
     });
@@ -846,15 +874,15 @@ enc\
 
   describe("when markdown-preview:zoom-in or markdown-preview:zoom-out are triggered", function () {
     it("increases or decreases the zoom level of the markdown preview element", async () => {
-      jasmine.attachToDOM(preview.element);
+      window.attachToDOM(preview.element);
 
       await preview.renderMarkdown();
 
       const originalZoomLevel = getComputedStyle(preview.element).zoom;
       lumine.commands.dispatch(preview.element, "markdown-preview:zoom-in");
-      expect(getComputedStyle(preview.element).zoom).toBeGreaterThan(originalZoomLevel);
+      assert.ok(getComputedStyle(preview.element).zoom > originalZoomLevel);
       lumine.commands.dispatch(preview.element, "markdown-preview:zoom-out");
-      expect(getComputedStyle(preview.element).zoom).toBe(originalZoomLevel);
+      assert.equal(getComputedStyle(preview.element).zoom, originalZoomLevel);
     });
   });
 
@@ -865,7 +893,7 @@ enc\
     });
 
     it("uses the GitHub styles", async () => {
-      jasmine.attachToDOM(preview.element);
+      window.attachToDOM(preview.element);
 
       // It's possible that these values will need to change when the GitHub
       // CSS is updated.
@@ -877,21 +905,21 @@ enc\
       await preview.renderMarkdown();
 
       // Perform some basic sanity checks about these modes.
-      expect(preview.element.dataset.useGithubStyle).toBe("light");
+      assert.equal(preview.element.dataset.useGithubStyle, "light");
       let paragraph = preview.element.querySelector("p");
-      expect(getComputedStyle(paragraph).color).toBe(expectedColors.light);
+      assert.equal(getComputedStyle(paragraph).color, expectedColors.light);
 
       lumine.config.set("markdown-preview.gitHubStyleMode", "dark");
-      expect(preview.element.dataset.useGithubStyle).toBe("dark");
-      expect(getComputedStyle(paragraph).color).toBe(expectedColors.dark);
+      assert.equal(preview.element.dataset.useGithubStyle, "dark");
+      assert.equal(getComputedStyle(paragraph).color, expectedColors.dark);
 
       lumine.config.set("markdown-preview.gitHubStyleMode", "auto");
-      expect(preview.element.dataset.useGithubStyle).toBe("auto");
+      assert.equal(preview.element.dataset.useGithubStyle, "auto");
       // We don't know which mode will be preferred on the system we're running
       // on, but as a sanity check we can at least verify that the style value
       // is one of the two values we just asserted.
-      expect([expectedColors.light, expectedColors.dark]).toContain(
-        getComputedStyle(paragraph).color,
+      assert.ok(
+        [expectedColors.light, expectedColors.dark].includes(getComputedStyle(paragraph).color),
       );
     });
   });

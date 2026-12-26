@@ -1,19 +1,20 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 describe("Markdown previews with no source grammar", () => {
   let editor, preview, renderer;
 
-  beforeEach(async () => {
-    jasmine.useRealClock();
-    jasmine.attachToDOM(lumine.workspace.getElement());
-    spyOn(lumine.packages, "hasActivatedInitialPackages").and.returnValue(true);
+  beforeEach(async (t) => {
+    window.attachToDOM(lumine.workspace.getElement());
+    t.mock.method(lumine.packages, "hasActivatedInitialPackages", () => true);
     await lumine.packages.activatePackage("language-gfm");
     await lumine.packages.activatePackage("language-javascript");
     await lumine.packages.activatePackage("markdown-preview");
     editor = await lumine.workspace.open("none-preview.md");
     editor.setText("# Before\n\n```js\nconst value = 1;\n```\n");
-    const MarkdownPreviewView = require("../lib/markdown-preview-view");
-    renderer = require("../lib/renderer");
+    const MarkdownPreviewView = require("../../lib/markdown-preview-view");
+    renderer = require("../../lib/renderer");
     preview = new MarkdownPreviewView({ editorId: editor.id });
-    jasmine.attachToDOM(preview.element);
+    window.attachToDOM(preview.element);
     await preview.renderMarkdown();
   });
 
@@ -22,35 +23,35 @@ describe("Markdown previews with no source grammar", () => {
     editor.destroy();
   });
 
-  it("releases rendered code editors, skips source processing and resumes with the latest source", async () => {
-    expect(preview.element.querySelector("h1").textContent).toBe("Before");
-    expect(preview.editorCache.editorsByPre.size).toBeGreaterThan(0);
-    const read = spyOn(preview, "getMarkdownSource").and.callThrough();
-    const render = spyOn(renderer, "toDOMFragment").and.callThrough();
-    const exportHTML = spyOn(renderer, "toHTML").and.callThrough();
+  it("releases rendered code editors, skips source processing and resumes with the latest source", async (t) => {
+    assert.equal(preview.element.querySelector("h1").textContent, "Before");
+    assert.ok(preview.editorCache.editorsByPre.size > 0);
+    const read = t.mock.method(preview, "getMarkdownSource");
+    const render = t.mock.method(renderer, "toDOMFragment");
+    const exportHTML = t.mock.method(renderer, "toHTML");
 
     lumine.grammars.assignGrammar(editor, lumine.grammars.nullGrammar);
-    expect(preview.element.textContent).toContain("Preview paused.");
-    expect(preview.editorCache.editorsByPre.size).toBe(0);
+    assert.ok(preview.element.textContent.includes("Preview paused."));
+    assert.equal(preview.editorCache.editorsByPre.size, 0);
     editor.setText("# After\n");
     editor.buffer.emitDidStopChangingEvent();
     await preview.renderMarkdown();
-    expect(await preview.getHTML()).toBeUndefined();
-    expect(await preview.buildStandaloneDocument()).toBeNull();
-    expect(read).not.toHaveBeenCalled();
-    expect(render).not.toHaveBeenCalled();
-    expect(exportHTML).not.toHaveBeenCalled();
+    assert.equal(await preview.getHTML(), undefined);
+    assert.equal(await preview.buildStandaloneDocument(), null);
+    assert.equal(read.mock.callCount(), 0);
+    assert.equal(render.mock.callCount(), 0);
+    assert.equal(exportHTML.mock.callCount(), 0);
 
     lumine.grammars.autoAssignLanguageMode(editor.buffer);
     await preview.currentRender.promise;
-    expect(preview.element.querySelector("h1").textContent).toBe("After");
-    expect(read).toHaveBeenCalled();
-    expect(render).toHaveBeenCalled();
+    assert.equal(preview.element.querySelector("h1").textContent, "After");
+    assert.ok(read.mock.callCount() > 0);
+    assert.ok(render.mock.callCount() > 0);
   });
 
-  it("cancels an in-flight render when None is selected", async () => {
+  it("cancels an in-flight render when None is selected", async (t) => {
     const requests = [];
-    spyOn(renderer, "toDOMFragment").and.callFake((_text, _path, _grammar, _cache, options) => {
+    t.mock.method(renderer, "toDOMFragment", (_text, _path, _grammar, _cache, options) => {
       return new Promise((resolve) => {
         requests.push({
           signal: options.signal,
@@ -70,17 +71,17 @@ describe("Markdown previews with no source grammar", () => {
     await conditionPromise(() => requests.length > 1);
     lumine.grammars.assignGrammar(editor, lumine.grammars.nullGrammar);
     for (const request of requests) {
-      expect(request.signal.aborted).toBe(true);
+      assert.equal(request.signal.aborted, true);
       request.finish();
     }
     await Promise.all(pending);
-    expect(preview.element.textContent).toContain("Preview paused.");
-    expect(preview.element.textContent).not.toContain("Obsolete render");
+    assert.ok(preview.element.textContent.includes("Preview paused."));
+    assert.ok(!preview.element.textContent.includes("Obsolete render"));
   });
 
-  it("cancels in-flight HTML processing when the source grammar changes", async () => {
+  it("cancels in-flight HTML processing when the source grammar changes", async (t) => {
     let signal;
-    spyOn(renderer, "toHTML").and.callFake((_text, _path, _grammar, options) => {
+    t.mock.method(renderer, "toHTML", (_text, _path, _grammar, options) => {
       signal = options.signal;
       return new Promise((resolve) => {
         signal.addEventListener("abort", () => resolve("Obsolete HTML"), { once: true });
@@ -89,14 +90,14 @@ describe("Markdown previews with no source grammar", () => {
     const pending = preview.getHTML();
     await conditionPromise(() => Boolean(signal));
     lumine.grammars.assignGrammar(editor, lumine.grammars.nullGrammar);
-    expect(signal.aborted).toBe(true);
-    expect(await pending).toBeUndefined();
+    assert.equal(signal.aborted, true);
+    assert.equal(await pending, undefined);
   });
 
   it("disables source preview and HTML-copy commands even if None is in the configured scope list", () => {
     lumine.config.set("markdown-preview.grammars", [lumine.grammars.nullGrammar.scopeName]);
     lumine.grammars.assignGrammar(editor, lumine.grammars.nullGrammar);
-    expect(lumine.commands.canDispatch(editor.element, "markdown-preview:toggle")).toBe(false);
-    expect(lumine.commands.canDispatch(editor.element, "markdown-preview:copy-html")).toBe(false);
+    assert.equal(lumine.commands.canDispatch(editor.element, "markdown-preview:toggle"), false);
+    assert.equal(lumine.commands.canDispatch(editor.element, "markdown-preview:copy-html"), false);
   });
 });

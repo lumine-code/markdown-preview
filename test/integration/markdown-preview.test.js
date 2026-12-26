@@ -1,3 +1,5 @@
+const { describe, beforeEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const path = require("path");
 const fs = require("@lumine-code/fs-plus");
 const temp = require("@lumine-code/fs-temp").track();
@@ -6,21 +8,20 @@ describe("Markdown Preview", function () {
   let preview = null;
   let MarkdownPreviewView;
 
-  beforeEach(async () => {
-    const fixturesPath = path.join(__dirname, "fixtures");
+  beforeEach(async (testContext) => {
+    const fixturesPath = path.join(__dirname, "../../spec", "fixtures");
     const tempPath = temp.mkdirSync("lumine");
     fs.copySync(fixturesPath, tempPath);
     lumine.project.setPaths([tempPath]);
 
-    jasmine.useRealClock();
-    jasmine.attachToDOM(lumine.views.getView(lumine.workspace));
+    window.attachToDOM(lumine.views.getView(lumine.workspace));
 
     await lumine.packages.activatePackage("markdown-preview");
-    MarkdownPreviewView = require("../lib/markdown-preview-view");
+    MarkdownPreviewView = require("../../lib/markdown-preview-view");
 
     await lumine.packages.activatePackage("language-gfm");
 
-    spyOn(lumine.packages, "hasActivatedInitialPackages").and.returnValue(true);
+    testContext.mock.method(lumine.packages, "hasActivatedInitialPackages", () => true);
   });
 
   const expectPreviewInSplitPane = async () => {
@@ -34,8 +35,8 @@ describe("Markdown Preview", function () {
       "preview to finish loading",
     );
 
-    expect(preview).toBeInstanceOf(MarkdownPreviewView);
-    expect(preview.getPath()).toBe(lumine.workspace.getActivePaneItem().getPath());
+    assert.ok(preview instanceof MarkdownPreviewView);
+    assert.equal(preview.getPath(), lumine.workspace.getActivePaneItem().getPath());
   };
 
   describe("when a preview has not been created for the file", function () {
@@ -48,11 +49,11 @@ describe("Markdown Preview", function () {
       await expectPreviewInSplitPane();
 
       const [editorPane] = lumine.workspace.getCenter().getPanes();
-      expect(editorPane.getItems()).toHaveLength(1);
-      expect(editorPane.isActive()).toBe(true);
+      assert.equal(editorPane.getItems().length, 1);
+      assert.equal(editorPane.isActive(), true);
     });
 
-    it("keeps the pane selected while a split preview was opening", async () => {
+    it("keeps the pane selected while a split preview was opening", async (testContext) => {
       const workspace = lumine.workspace;
       const editor = await workspace.open("subdir/file.markdown");
       const source = workspace.paneForItem(editor);
@@ -61,7 +62,7 @@ describe("Markdown Preview", function () {
       const entered = Promise.withResolvers();
       const gate = Promise.withResolvers();
       const open = workspace.open.bind(workspace);
-      spyOn(workspace, "open").and.callFake(async (target, options) => {
+      testContext.mock.method(workspace, "open", async (target, options) => {
         if (target === uri) {
           entered.resolve();
           await gate.promise;
@@ -84,25 +85,25 @@ describe("Markdown Preview", function () {
       }
 
       const destination = workspace.paneForURI(uri);
-      expect(destination.getActiveItem()).toBeInstanceOf(MarkdownPreviewView);
-      expect(destination).not.toBe(source);
-      expect(source.getActiveItem()).toBe(editor);
-      expect(workspace.getActivePane()).toBe(unrelated);
+      assert.ok(destination.getActiveItem() instanceof MarkdownPreviewView);
+      assert.notEqual(destination, source);
+      assert.equal(source.getActiveItem(), editor);
+      assert.equal(workspace.getActivePane(), unrelated);
     });
 
-    it("activates a same-pane preview through one workspace activation", async () => {
+    it("activates a same-pane preview through one workspace activation", async (testContext) => {
       const workspace = lumine.workspace;
       lumine.config.set("markdown-preview.openPreviewInSplitPane", false);
       const editor = await workspace.open("subdir/file.markdown");
       const pane = workspace.paneForItem(editor);
-      const activate = spyOn(pane, "activate").and.callThrough();
+      const activate = testContext.mock.method(pane, "activate");
 
       await lumine.commands.dispatch(editor.getElement(), "markdown-preview:toggle");
 
-      expect(pane.getActiveItem()).toBeInstanceOf(MarkdownPreviewView);
-      expect(pane.getItems()).toContain(editor);
-      expect(workspace.getActivePane()).toBe(pane);
-      expect(activate).toHaveBeenCalledTimes(1);
+      assert.ok(pane.getActiveItem() instanceof MarkdownPreviewView);
+      assert.ok(pane.getItems().includes(editor));
+      assert.equal(workspace.getActivePane(), pane);
+      assert.equal(activate.mock.callCount(), 1);
     });
 
     describe("when the editor's path does not exist", function () {
@@ -168,8 +169,8 @@ describe("Markdown Preview", function () {
       );
 
       const [editorPane, previewPane] = lumine.workspace.getCenter().getPanes();
-      expect(editorPane.isActive()).toBe(true);
-      expect(previewPane.getActiveItem()).toBeUndefined();
+      assert.equal(editorPane.isActive(), true);
+      assert.equal(previewPane.getActiveItem(), undefined);
     });
 
     it("closes the existing preview when toggle is triggered on it and it has focus", async () => {
@@ -177,7 +178,7 @@ describe("Markdown Preview", function () {
       previewPane.activate();
 
       lumine.commands.dispatch(editorPane.getActiveItem().getElement(), "markdown-preview:toggle");
-      expect(previewPane.getActiveItem()).toBeUndefined();
+      assert.equal(previewPane.getActiveItem(), undefined);
     });
 
     it("dispatches workspace configuration commands once from inside the preview", async () => {
@@ -189,42 +190,42 @@ describe("Markdown Preview", function () {
         "markdown-preview:toggle-break-on-single-newline",
       );
 
-      expect(lumine.config.get(keyPath)).toBe(!initialValue);
+      assert.equal(lumine.config.get(keyPath), !initialValue);
     });
 
     it("destroys open previews and removes its adopted stylesheet on deactivation", async () => {
       const mainModule = lumine.packages.getActivePackage("markdown-preview").mainModule;
       const style = mainModule.style;
-      expect(document.adoptedStyleSheets).toContain(style);
+      assert.ok(document.adoptedStyleSheets.includes(style));
 
       await lumine.packages.deactivatePackage("markdown-preview");
 
-      expect(preview.destroyed).toBe(true);
-      expect(lumine.workspace.getPaneItems()).not.toContain(preview);
-      expect(document.adoptedStyleSheets).not.toContain(style);
+      assert.equal(preview.destroyed, true);
+      assert.ok(!lumine.workspace.getPaneItems().includes(preview));
+      assert.ok(!document.adoptedStyleSheets.includes(style));
     });
 
     describe("when the editor is modified", function () {
-      it("re-renders the preview", async () => {
-        spyOn(preview, "showLoading");
+      it("re-renders the preview", async (testContext) => {
+        testContext.mock.method(preview, "showLoading", () => {});
 
         const markdownEditor = lumine.workspace.getActiveTextEditor();
         markdownEditor.setText("Hey!");
 
         await conditionPromise(() => preview.element.textContent.includes("Hey!"));
 
-        expect(preview.showLoading).not.toHaveBeenCalled();
+        assert.equal(preview.showLoading.mock.callCount(), 0);
       });
 
-      it("invokes ::onDidChangeMarkdown listeners", async () => {
+      it("invokes ::onDidChangeMarkdown listeners", async (testContext) => {
         let listener;
         const markdownEditor = lumine.workspace.getActiveTextEditor();
-        preview.onDidChangeMarkdown((listener = jasmine.createSpy("didChangeMarkdownListener")));
+        preview.onDidChangeMarkdown((listener = testContext.mock.fn()));
 
         markdownEditor.setText("Hey!");
 
         await conditionPromise(
-          () => listener.calls.count() > 0,
+          () => listener.mock.callCount() > 0,
           "::onDidChangeMarkdown handler to be called",
         );
       });
@@ -241,8 +242,8 @@ describe("Markdown Preview", function () {
 
           await conditionPromise(() => preview.element.textContent.includes("Hey!"));
 
-          expect(previewPane.isActive()).toBe(true);
-          expect(previewPane.getActiveItem()).not.toBe(preview);
+          assert.equal(previewPane.isActive(), true);
+          assert.notEqual(previewPane.getActiveItem(), preview);
         });
       });
 
@@ -263,25 +264,25 @@ describe("Markdown Preview", function () {
 
           await conditionPromise(() => preview.element.textContent.includes("Hey!"));
 
-          expect(editorPane.isActive()).toBe(true);
-          expect(previewPane.getActiveItem()).toBe(preview);
+          assert.equal(editorPane.isActive(), true);
+          assert.equal(previewPane.getActiveItem(), preview);
         });
       });
 
       describe("when the liveUpdate config is set to false", function () {
-        it("only re-renders the markdown when the editor is saved, not when the contents are modified", async () => {
+        it("only re-renders the markdown when the editor is saved, not when the contents are modified", async (testContext) => {
           lumine.config.set("markdown-preview.liveUpdate", false);
 
-          const didStopChangingHandler = jasmine.createSpy("didStopChangingHandler");
+          const didStopChangingHandler = testContext.mock.fn();
           lumine.workspace
             .getActiveTextEditor()
             .getBuffer()
             .onDidStopChanging(didStopChangingHandler);
           lumine.workspace.getActiveTextEditor().setText("ch ch changes");
 
-          await conditionPromise(() => didStopChangingHandler.calls.count() > 0);
+          await conditionPromise(() => didStopChangingHandler.mock.callCount() > 0);
 
-          expect(preview.element.textContent).not.toMatch("ch ch changes");
+          assert.doesNotMatch(preview.element.textContent, new RegExp("ch ch changes"));
           lumine.workspace.getActiveTextEditor().save();
 
           await conditionPromise(() => preview.element.textContent.includes("ch ch changes"));
@@ -297,15 +298,15 @@ describe("Markdown Preview", function () {
           splitDirection: "right",
         });
 
-        expect(lumine.workspace.getCenter().getPanes()).toHaveLength(3);
+        assert.equal(lumine.workspace.getCenter().getPanes().length, 3);
 
         await conditionPromise(
           () => (preview = lumine.workspace.getCenter().getPanes()[2].getActiveItem()),
           "split markdown preview to be created",
         );
 
-        expect(preview).toBeInstanceOf(MarkdownPreviewView);
-        expect(preview.getPath()).toBe(lumine.workspace.getActivePaneItem().getPath());
+        assert.ok(preview instanceof MarkdownPreviewView);
+        assert.equal(preview.getPath(), lumine.workspace.getActivePaneItem().getPath());
       });
     });
 
@@ -314,18 +315,18 @@ describe("Markdown Preview", function () {
 
       it("falls back to using the file path", async () => {
         lumine.workspace.getCenter().getPanes()[1].activate();
-        expect(preview.file.path).toBe(lumine.workspace.getActivePaneItem().getPath());
+        assert.equal(preview.file.path, lumine.workspace.getActivePaneItem().getPath());
       });
 
-      it("retargets an editor move and continues to update the preview", async () => {
+      it("retargets an editor move and continues to update the preview", async (testContext) => {
         let listener;
-        const titleChangedCallback = jasmine.createSpy("titleChangedCallback");
+        const titleChangedCallback = testContext.mock.fn();
 
         // The fallback file watcher arms asynchronously; wait for it before
         // mutating the file so the first change is observed.
         await preview.file.ready;
 
-        expect(preview.getTitle()).toBe("file.markdown Preview");
+        assert.equal(preview.getTitle(), "file.markdown Preview");
         preview.onDidChangeTitle(titleChangedCallback);
         const rename = {
           oldPath: preview.getPath(),
@@ -339,9 +340,9 @@ describe("Markdown Preview", function () {
 
         await conditionPromise(() => preview.getTitle() === "file2.md Preview", "title to update");
 
-        expect(titleChangedCallback).toHaveBeenCalled();
+        assert.ok(titleChangedCallback.mock.callCount() > 0);
 
-        spyOn(preview, "showLoading");
+        testContext.mock.method(preview, "showLoading", () => {});
 
         // The watch was re-pointed at the renamed file; wait for the new
         // watcher to arm before writing to it.
@@ -354,14 +355,14 @@ describe("Markdown Preview", function () {
           "contents to update",
         );
 
-        expect(preview.showLoading).not.toHaveBeenCalled();
+        assert.equal(preview.showLoading.mock.callCount(), 0);
 
-        preview.onDidChangeMarkdown((listener = jasmine.createSpy("didChangeMarkdownListener")));
+        preview.onDidChangeMarkdown((listener = testContext.mock.fn()));
 
         fs.writeFileSync(preview.getPath(), "Hey!");
 
         await conditionPromise(
-          () => listener.calls.count() > 0,
+          () => listener.mock.callCount() > 0,
           "::onDidChangeMarkdown handler to be called",
         );
       });
@@ -373,57 +374,57 @@ describe("Markdown Preview", function () {
           splitDirection: "right",
         });
 
-        expect(lumine.workspace.getCenter().getPanes()).toHaveLength(3);
+        assert.equal(lumine.workspace.getCenter().getPanes().length, 3);
 
         await conditionPromise(
           () => (preview = lumine.workspace.getCenter().getPanes()[2].getActiveItem()),
           "split markdown preview to be created",
         );
 
-        expect(preview).toBeInstanceOf(MarkdownPreviewView);
-        expect(preview.getPath()).toBe(lumine.workspace.getActivePaneItem().getPath());
+        assert.ok(preview instanceof MarkdownPreviewView);
+        assert.equal(preview.getPath(), lumine.workspace.getActivePaneItem().getPath());
       });
     });
   });
 
   describe("when the markdown preview view is requested by file URI", function () {
-    it("opens a preview editor and watches the file for changes", async () => {
+    it("opens a preview editor and watches the file for changes", async (testContext) => {
       await lumine.workspace.open(
         `markdown-preview://${lumine.project.getDirectories()[0].resolve("subdir/file.markdown")}`,
       );
 
       preview = lumine.workspace.getActivePaneItem();
-      expect(preview).toBeInstanceOf(MarkdownPreviewView);
+      assert.ok(preview instanceof MarkdownPreviewView);
 
-      spyOn(preview, "renderMarkdownText");
+      testContext.mock.method(preview, "renderMarkdownText", () => {});
       await preview.file.ready;
       fs.appendFileSync(preview.getPath(), "\nexternal change\n");
 
       await conditionPromise(
-        () => preview.renderMarkdownText.calls.count() > 0,
+        () => preview.renderMarkdownText.mock.callCount() > 0,
         "markdown to be re-rendered after file changed",
       );
     });
   });
 
   describe("when the editor's grammar it not enabled for preview", function () {
-    it("does not open the markdown preview", async () => {
+    it("does not open the markdown preview", async (testContext) => {
       lumine.config.set("markdown-preview.grammars", []);
 
       await lumine.workspace.open("subdir/file.markdown");
 
-      spyOn(lumine.workspace, "open").and.callThrough();
+      testContext.mock.method(lumine.workspace, "open");
       lumine.commands.dispatch(
         lumine.workspace.getActiveTextEditor().getElement(),
         "markdown-preview:toggle",
       );
-      expect(lumine.workspace.open).not.toHaveBeenCalled();
+      assert.equal(lumine.workspace.open.mock.callCount(), 0);
     });
   });
 
   describe("when the editor moves the file", function () {
-    it("updates the preview's title", async () => {
-      const titleChangedCallback = jasmine.createSpy("titleChangedCallback");
+    it("updates the preview's title", async (testContext) => {
+      const titleChangedCallback = testContext.mock.fn();
 
       await lumine.workspace.open("subdir/file.markdown");
       lumine.commands.dispatch(
@@ -436,7 +437,7 @@ describe("Markdown Preview", function () {
       // The preview follows its editor's explicit document move.
       await lumine.workspace.getActiveTextEditor().getBuffer().getFileWatchStartPromise();
 
-      expect(preview.getTitle()).toBe("file.markdown Preview");
+      assert.equal(preview.getTitle(), "file.markdown Preview");
       preview.onDidChangeTitle(titleChangedCallback);
       const oldPath = lumine.workspace.getActiveTextEditor().getPath();
       const newPath = path.join(path.dirname(oldPath), "file2.md");
@@ -448,7 +449,7 @@ describe("Markdown Preview", function () {
 
       await conditionPromise(() => preview.getTitle() === "file2.md Preview");
 
-      expect(titleChangedCallback).toHaveBeenCalled();
+      assert.ok(titleChangedCallback.mock.callCount() > 0);
     });
   });
 
@@ -456,7 +457,7 @@ describe("Markdown Preview", function () {
     it("does not throw an error trying to decode the URI (regression)", async () => {
       await lumine.workspace.open("%");
 
-      expect(lumine.workspace.getActiveTextEditor()).toBeTruthy();
+      assert.ok(lumine.workspace.getActiveTextEditor());
     });
   });
 
@@ -470,13 +471,14 @@ describe("Markdown Preview", function () {
       const commands = lumine.commands
         .findCommands({ target: lumine.workspace.getElement() })
         .map((command) => command.name);
-      expect(commands).not.toContain("markdown-preview:toggle");
-      expect(
+      assert.ok(!commands.includes("markdown-preview:toggle"));
+      assert.equal(
         lumine.commands.canDispatch(
           lumine.workspace.getActiveTextEditor().element,
           "markdown-preview:toggle",
         ),
-      ).toBe(false);
+        false,
+      );
     });
 
     it("previews an editor whose grammar is in `markdown-preview.grammars`", async () => {
@@ -487,9 +489,10 @@ describe("Markdown Preview", function () {
       );
 
       await conditionPromise(() => lumine.workspace.getCenter().getPanes()[1]?.getActiveItem());
-      expect(
+      assert.equal(
         lumine.workspace.getCenter().getPanes()[1].getActiveItem() instanceof MarkdownPreviewView,
-      ).toBe(true);
+        true,
+      );
     });
 
     it("disables dispatch when the grammar is not in the list", async () => {
@@ -502,7 +505,7 @@ describe("Markdown Preview", function () {
         "markdown-preview:toggle",
       );
 
-      expect(warnings.length).toBe(0);
+      assert.equal(warnings.length, 0);
     });
   });
 
@@ -522,15 +525,16 @@ describe("Markdown Preview", function () {
         const choice = lumine.workspace
           .getAvailablePathOpeners(filePath)
           .find(({ id }) => id === "markdown-preview");
-        expect(choice).toBeDefined();
-        expect(choice.isDefault).toBe(false);
+        assert.notEqual(choice, undefined);
+        assert.equal(choice.isDefault, false);
       }
       for (const name of ["a.js", "a.mdx", "md"]) {
-        expect(
+        assert.equal(
           lumine.workspace
             .getAvailablePathOpeners(path.join(lumine.project.getPaths()[0], name))
             .some(({ id }) => id === "markdown-preview"),
-        ).toBe(false);
+          false,
+        );
       }
     });
 
@@ -541,15 +545,17 @@ describe("Markdown Preview", function () {
         opener: "markdown-preview",
         searchAllPanes: true,
       });
-      expect(item).toBeInstanceOf(MarkdownPreviewView);
-      expect(item.getPath()).toBe(filePath);
-      expect(item.editor).toBe(editor);
-      expect(
+      assert.ok(item instanceof MarkdownPreviewView);
+      assert.equal(item.getPath(), filePath);
+      assert.equal(item.editor, editor);
+      assert.equal(
         await lumine.workspace.open(filePath, { opener: "markdown-preview", searchAllPanes: true }),
-      ).toBe(item);
-      expect(
+        item,
+      );
+      assert.equal(
         await lumine.workspace.open(filePath, { opener: "text-editor", searchAllPanes: true }),
-      ).toBe(editor);
+        editor,
+      );
     });
   });
 
@@ -563,11 +569,14 @@ describe("Markdown Preview", function () {
       );
 
       // Windows' clipboard normalizes line endings to CRLF on the round-trip.
-      expect(lumine.clipboard.read().replace(/\r\n/g, "\n")).toBe(`\
+      assert.equal(
+        lumine.clipboard.read().replace(/\r\n/g, "\n"),
+        `\
 <p><em>italic</em></p>
 <p><strong>bold</strong></p>
 <p>encoding \u2192 issue</p>\
-`);
+`,
+      );
 
       lumine.workspace.getActiveTextEditor().setSelectedBufferRange([
         [0, 0],
@@ -579,9 +588,12 @@ describe("Markdown Preview", function () {
         "markdown-preview:copy-html",
       );
 
-      expect(lumine.clipboard.read()).toBe(`\
+      assert.equal(
+        lumine.clipboard.read(),
+        `\
 <p><em>italic</em></p>\
-`);
+`,
+      );
     });
 
     describe("code block tokenization", function () {
@@ -605,28 +617,31 @@ describe("Markdown Preview", function () {
 
       describe("when the code block's fence name has a matching grammar", function () {
         it("tokenizes the code block with the grammar", async () => {
-          expect(preview.querySelector("pre span.entity.name.function.ruby")).toBeDefined();
+          assert.notEqual(preview.querySelector("pre span.entity.name.function.ruby"), undefined);
         });
       });
 
       describe("when the code block's fence name doesn't have a matching grammar", function () {
         it("does not tokenize the code block", async () => {
           const block = preview.querySelector("pre.lang-kombucha");
-          expect(block.textContent).toContain("drink-that-stuff:");
-          expect(block.querySelectorAll('[class*="syntax--"]').length).toBe(0);
+          assert.ok(block.textContent.includes("drink-that-stuff:"));
+          assert.equal(block.querySelectorAll('[class*="syntax--"]').length, 0);
         });
       });
 
       describe("when the code block contains empty lines", function () {
         it("doesn't remove the empty lines", async () => {
-          expect(preview.querySelector("pre.lang-python").children.length).toBe(6);
-          expect(preview.querySelector("pre.lang-python div:nth-child(2)").textContent.trim()).toBe(
+          assert.equal(preview.querySelector("pre.lang-python").children.length, 6);
+          assert.equal(
+            preview.querySelector("pre.lang-python div:nth-child(2)").textContent.trim(),
             "",
           );
-          expect(preview.querySelector("pre.lang-python div:nth-child(4)").textContent.trim()).toBe(
+          assert.equal(
+            preview.querySelector("pre.lang-python div:nth-child(4)").textContent.trim(),
             "",
           );
-          expect(preview.querySelector("pre.lang-python div:nth-child(5)").textContent.trim()).toBe(
+          assert.equal(
+            preview.querySelector("pre.lang-python div:nth-child(5)").textContent.trim(),
             "",
           );
         });
@@ -643,13 +658,16 @@ describe("Markdown Preview", function () {
       );
       await expectPreviewInSplitPane();
 
-      expect(preview.element.innerHTML).toBe(`\
+      assert.equal(
+        preview.element.innerHTML,
+        `\
 <p>hello</p>
 
 
 <img>
 world\
-`);
+`,
+      );
     });
 
     it("remove any <!doctype> tag on markdown files", async () => {
@@ -660,7 +678,7 @@ world\
       );
       await expectPreviewInSplitPane();
 
-      expect(preview.element.innerHTML).toBe("<p>content</p>");
+      assert.equal(preview.element.innerHTML, "<p>content</p>");
     });
   });
 
@@ -673,7 +691,7 @@ world\
       );
       await expectPreviewInSplitPane();
 
-      expect(preview.element.innerHTML).toBe("content");
+      assert.equal(preview.element.innerHTML, "content");
     });
   });
 
@@ -686,7 +704,7 @@ world\
       );
       await expectPreviewInSplitPane();
 
-      expect(preview.element.querySelector("lumine-text-editor")).toBeDefined();
+      assert.notEqual(preview.element.querySelector("lumine-text-editor"), undefined);
     });
   });
 
@@ -707,9 +725,12 @@ world\
       );
       await expectPreviewInSplitPane();
 
-      expect(preview.element.innerHTML).toBe(`\
+      assert.equal(
+        preview.element.innerHTML,
+        `\
 <p><img src="/foo.png" alt="rel path"></p>\
-`);
+`,
+      );
     });
   });
 
@@ -724,7 +745,7 @@ world\
       );
       await expectPreviewInSplitPane();
 
-      expect(preview.element.getAttribute("data-use-github-style")).toBeNull();
+      assert.equal(preview.element.getAttribute("data-use-github-style"), null);
     });
 
     it("renders markdown using the GitHub styling when enabled", async () => {
@@ -737,7 +758,7 @@ world\
       );
       await expectPreviewInSplitPane();
 
-      expect(preview.element.getAttribute("data-use-github-style")).toBe("auto");
+      assert.equal(preview.element.getAttribute("data-use-github-style"), "auto");
     });
 
     it("updates the rendering style immediately when the configuration is changed", async () => {
@@ -748,13 +769,13 @@ world\
       );
       await expectPreviewInSplitPane();
 
-      expect(preview.element.getAttribute("data-use-github-style")).toBeNull();
+      assert.equal(preview.element.getAttribute("data-use-github-style"), null);
 
       lumine.config.set("markdown-preview.useGitHubStyle", true);
-      expect(preview.element.getAttribute("data-use-github-style")).not.toBeNull();
+      assert.notEqual(preview.element.getAttribute("data-use-github-style"), null);
 
       lumine.config.set("markdown-preview.useGitHubStyle", false);
-      expect(preview.element.getAttribute("data-use-github-style")).toBeNull();
+      assert.equal(preview.element.getAttribute("data-use-github-style"), null);
     });
   });
 
@@ -768,17 +789,17 @@ world\
       await expectPreviewInSplitPane();
     });
 
-    it("saves the HTML when it is triggered and the editor has focus", async () => {
+    it("saves the HTML when it is triggered and the editor has focus", async (testContext) => {
       const [editorPane, previewPane] = lumine.workspace.getCenter().getPanes();
       editorPane.activate();
 
       const outputPath = temp.path({ suffix: ".html" });
-      expect(fs.existsSync(outputPath)).toBe(false);
+      assert.equal(fs.existsSync(outputPath), false);
 
-      spyOn(preview, "getSaveDialogOptions").and.returnValue({
+      testContext.mock.method(preview, "getSaveDialogOptions", () => ({
         defaultPath: outputPath,
-      });
-      spyOn(lumine.workspace.getMainWindow(), "showSaveDialog").and.callFake((options) =>
+      }));
+      testContext.mock.method(lumine.workspace.getMainWindow(), "showSaveDialog", (options) =>
         Promise.resolve({ canceled: false, filePath: options.defaultPath }),
       );
       await lumine.commands.dispatch(
@@ -786,30 +807,30 @@ world\
         "markdown-preview:save-as-html",
       );
 
-      expect(fs.existsSync(outputPath)).toBe(true);
-      expect(lumine.workspace.paneForURI(outputPath)).toBe(previewPane);
+      assert.equal(fs.existsSync(outputPath), true);
+      assert.equal(lumine.workspace.paneForURI(outputPath), previewPane);
     });
 
-    it("saves the HTML when it is triggered and the preview pane has focus", async () => {
+    it("saves the HTML when it is triggered and the preview pane has focus", async (testContext) => {
       const [, previewPane] = lumine.workspace.getCenter().getPanes();
       previewPane.activate();
 
       const outputPath = temp.path({ suffix: ".html" });
-      expect(fs.existsSync(outputPath)).toBe(false);
+      assert.equal(fs.existsSync(outputPath), false);
 
-      spyOn(preview, "getSaveDialogOptions").and.returnValue({
+      testContext.mock.method(preview, "getSaveDialogOptions", () => ({
         defaultPath: outputPath,
-      });
-      spyOn(lumine.workspace.getMainWindow(), "showSaveDialog").and.callFake((options) =>
+      }));
+      testContext.mock.method(lumine.workspace.getMainWindow(), "showSaveDialog", (options) =>
         Promise.resolve({ canceled: false, filePath: options.defaultPath }),
       );
       await lumine.commands.dispatch(preview.element, "markdown-preview:save-as-html");
 
-      expect(fs.existsSync(outputPath)).toBe(true);
-      expect(lumine.workspace.paneForURI(outputPath)).toBe(previewPane);
+      assert.equal(fs.existsSync(outputPath), true);
+      assert.equal(lumine.workspace.paneForURI(outputPath), previewPane);
     });
 
-    it("keeps a completed export on disk without navigating after focus changes during rendering", async () => {
+    it("keeps a completed export on disk without navigating after focus changes during rendering", async (testContext) => {
       const workspace = lumine.workspace;
       const [, previewPane] = workspace.getCenter().getPanes();
       const unrelatedPane = previewPane.splitDown({ activate: false });
@@ -821,26 +842,32 @@ world\
 
       const outputPath = temp.path({ suffix: ".html" });
       const html = "<!DOCTYPE html><p>Exported Markdown</p>\n";
-      spyOn(workspace.getMainWindow(), "showSaveDialog").and.resolveTo({ filePath: outputPath });
+      testContext.mock.method(workspace.getMainWindow(), "showSaveDialog", async () => ({
+        filePath: outputPath,
+      }));
       const renderGate = Promise.withResolvers();
-      const render = spyOn(preview, "buildStandaloneDocument").and.returnValue(renderGate.promise);
+      const render = testContext.mock.method(
+        preview,
+        "buildStandaloneDocument",
+        () => renderGate.promise,
+      );
       const exporting = lumine.commands.dispatch(preview.element, "markdown-preview:save-as-html");
       try {
-        await conditionPromise(() => render.calls.any(), "HTML export entering rendering");
+        await conditionPromise(() => render.mock.callCount() > 0, "HTML export entering rendering");
         unrelatedPane.activate();
       } finally {
         renderGate.resolve(html);
         await exporting;
       }
 
-      expect(fs.readFileSync(outputPath, "utf8")).toBe(html);
-      expect(workspace.getActivePane()).toBe(unrelatedPane);
-      expect(unrelatedPane.getActiveItem()).toBe(unrelated);
-      expect(workspace.paneForURI(outputPath)).toBeUndefined();
-      expect(previewPane.getActiveItem()).toBe(preview);
+      assert.equal(fs.readFileSync(outputPath, "utf8"), html);
+      assert.equal(workspace.getActivePane(), unrelatedPane);
+      assert.equal(unrelatedPane.getActiveItem(), unrelated);
+      assert.equal(workspace.paneForURI(outputPath), undefined);
+      assert.equal(previewPane.getActiveItem(), preview);
     });
 
-    it("preserves a pane selected during the core save dialog", async () => {
+    it("preserves a pane selected during the core save dialog", async (testContext) => {
       const workspace = lumine.workspace;
       const [editorPane, previewPane] = workspace.getCenter().getPanes();
       const editor = editorPane.getActiveItem();
@@ -848,102 +875,128 @@ world\
 
       const outputPath = temp.path({ suffix: ".html" });
       const dialogGate = Promise.withResolvers();
-      const dialog = spyOn(workspace.getMainWindow(), "showSaveDialog").and.returnValue(
-        dialogGate.promise,
+      const dialog = testContext.mock.method(
+        workspace.getMainWindow(),
+        "showSaveDialog",
+        () => dialogGate.promise,
       );
       const exporting = lumine.commands.dispatch(preview.element, "core:save-as");
       try {
-        await conditionPromise(() => dialog.calls.any(), "HTML export entering the save dialog");
+        await conditionPromise(
+          () => dialog.mock.callCount() > 0,
+          "HTML export entering the save dialog",
+        );
         editorPane.activate();
       } finally {
         dialogGate.resolve({ filePath: outputPath });
         await exporting;
       }
 
-      expect(fs.isFileSync(outputPath)).toBe(true);
-      expect(workspace.getActivePane()).toBe(editorPane);
-      expect(editorPane.getActiveItem()).toBe(editor);
-      expect(workspace.paneForURI(outputPath)).toBeUndefined();
-      expect(previewPane.getActiveItem()).toBe(preview);
+      assert.equal(fs.isFileSync(outputPath), true);
+      assert.equal(workspace.getActivePane(), editorPane);
+      assert.equal(editorPane.getActiveItem(), editor);
+      assert.equal(workspace.paneForURI(outputPath), undefined);
+      assert.equal(previewPane.getActiveItem(), preview);
     });
 
-    it("cancels the optional open if the source pane changes after the file commit", async () => {
+    it("cancels the optional open if the source pane changes after the file commit", async (testContext) => {
       const workspace = lumine.workspace;
       const [editorPane, previewPane] = workspace.getCenter().getPanes();
       previewPane.activate();
       const outputPath = temp.path({ suffix: ".html" });
-      spyOn(workspace.getMainWindow(), "showSaveDialog").and.resolveTo({ filePath: outputPath });
+      testContext.mock.method(workspace.getMainWindow(), "showSaveDialog", async () => ({
+        filePath: outputPath,
+      }));
       const openingGate = Promise.withResolvers();
       const open = workspace.open.bind(workspace);
-      const opening = spyOn(workspace, "open").and.callFake(async (target, options) => {
+      const opening = testContext.mock.method(workspace, "open", async (target, options) => {
         if (target === outputPath) await openingGate.promise;
         return open(target, options);
       });
 
       const exporting = lumine.commands.dispatch(preview.element, "markdown-preview:save-as-html");
       try {
-        await conditionPromise(() => opening.calls.any(), "HTML export entering workspace.open");
-        expect(fs.isFileSync(outputPath)).toBe(true);
+        await conditionPromise(
+          () => opening.mock.callCount() > 0,
+          "HTML export entering workspace.open",
+        );
+        assert.equal(fs.isFileSync(outputPath), true);
         editorPane.activate();
       } finally {
         openingGate.resolve();
         await exporting;
       }
 
-      expect(workspace.getActivePane()).toBe(editorPane);
-      expect(workspace.paneForURI(outputPath)).toBeUndefined();
-      expect(previewPane.getActiveItem()).toBe(preview);
+      assert.equal(workspace.getActivePane(), editorPane);
+      assert.equal(workspace.paneForURI(outputPath), undefined);
+      assert.equal(previewPane.getActiveItem(), preview);
     });
 
-    it("cancels an unfinished export when its preview is closed", async () => {
+    it("cancels an unfinished export when its preview is closed", async (testContext) => {
       const workspace = lumine.workspace;
       const [, previewPane] = workspace.getCenter().getPanes();
       previewPane.activate();
       const outputPath = temp.path({ suffix: ".html" });
-      spyOn(workspace.getMainWindow(), "showSaveDialog").and.resolveTo({ filePath: outputPath });
+      testContext.mock.method(workspace.getMainWindow(), "showSaveDialog", async () => ({
+        filePath: outputPath,
+      }));
       const renderGate = Promise.withResolvers();
-      const render = spyOn(preview, "buildStandaloneDocument").and.returnValue(renderGate.promise);
-      const notify = spyOn(lumine.notifications, "addError");
+      const render = testContext.mock.method(
+        preview,
+        "buildStandaloneDocument",
+        () => renderGate.promise,
+      );
+      const notify = testContext.mock.method(lumine.notifications, "addError", () => {});
 
       const exporting = lumine.commands.dispatch(preview.element, "markdown-preview:save-as-html");
       try {
-        await conditionPromise(() => render.calls.any(), "HTML export entering rendering");
+        await conditionPromise(() => render.mock.callCount() > 0, "HTML export entering rendering");
         await previewPane.destroyItem(preview);
       } finally {
         renderGate.resolve("<!DOCTYPE html><p>Exported Markdown</p>\n");
         await exporting;
       }
 
-      expect(render.calls.argsFor(0)[0].signal.aborted).toBe(true);
-      expect(fs.existsSync(outputPath)).toBe(false);
-      expect(notify).not.toHaveBeenCalled();
+      assert.equal(render.mock.calls[0].arguments[0].signal.aborted, true);
+      assert.equal(fs.existsSync(outputPath), false);
+      assert.equal(notify.mock.callCount(), 0);
     });
 
-    it("reports a failed write and preserves the previous destination", async () => {
+    it("reports a failed write and preserves the previous destination", async (testContext) => {
       const workspace = lumine.workspace;
       const [, previewPane] = workspace.getCenter().getPanes();
       previewPane.activate();
       const directory = temp.mkdirSync("markdown-html-export");
       const outputPath = path.join(directory, "document.html");
       fs.writeFileSync(outputPath, "previous document\n");
-      spyOn(workspace.getMainWindow(), "showSaveDialog").and.resolveTo({ filePath: outputPath });
+      testContext.mock.method(workspace.getMainWindow(), "showSaveDialog", async () => ({
+        filePath: outputPath,
+      }));
       const asyncFilesystem = require("node:fs/promises");
       const rename = asyncFilesystem.rename;
-      spyOn(asyncFilesystem, "rename").and.callFake((source, destination) => {
+      testContext.mock.method(asyncFilesystem, "rename", (source, destination) => {
         if (destination === outputPath) return Promise.reject(new Error("simulated write failure"));
         return rename(source, destination);
       });
-      const notify = spyOn(lumine.notifications, "addError");
+      const notify = testContext.mock.method(lumine.notifications, "addError", () => {});
 
       await lumine.commands.dispatch(preview.element, "markdown-preview:save-as-html");
 
-      expect(fs.readFileSync(outputPath, "utf8")).toBe("previous document\n");
-      expect(fs.readdirSync(directory)).toEqual(["document.html"]);
-      expect(workspace.paneForURI(outputPath)).toBeUndefined();
-      expect(notify).toHaveBeenCalledOnceWith("Could not save the Markdown Preview as HTML", {
-        detail: "simulated write failure",
-        dismissable: true,
-      });
+      assert.equal(fs.readFileSync(outputPath, "utf8"), "previous document\n");
+      assert.deepEqual(fs.readdirSync(directory), ["document.html"]);
+      assert.equal(workspace.paneForURI(outputPath), undefined);
+      assert.deepEqual(
+        notify.mock.calls.map((call) => call.arguments),
+        [
+          [
+            "Could not save the Markdown Preview as HTML",
+            {
+              detail: "simulated write failure",
+              dismissable: true,
+            },
+          ],
+        ],
+      );
     });
   });
 
@@ -957,16 +1010,18 @@ world\
       await expectPreviewInSplitPane();
     });
 
-    it("prints the standalone document the HTML export would have written", async () => {
+    it("prints the standalone document the HTML export would have written", async (testContext) => {
       const [editorPane] = lumine.workspace.getCenter().getPanes();
       editorPane.activate();
 
       const outputPath = temp.path({ suffix: ".pdf" });
-      spyOn(preview, "getPDFSaveDialogOptions").and.returnValue({ defaultPath: outputPath });
-      spyOn(lumine.workspace.getMainWindow(), "showSaveDialog").and.callFake((options) =>
+      testContext.mock.method(preview, "getPDFSaveDialogOptions", () => ({
+        defaultPath: outputPath,
+      }));
+      testContext.mock.method(lumine.workspace.getMainWindow(), "showSaveDialog", (options) =>
         Promise.resolve({ canceled: false, filePath: options.defaultPath }),
       );
-      const printToPDF = spyOn(lumine.application, "printToPDF").and.returnValue(
+      const printToPDF = testContext.mock.method(lumine.application, "printToPDF", () =>
         Promise.resolve({ outcome: "success", result: outputPath }),
       );
 
@@ -975,18 +1030,18 @@ world\
         "markdown-preview:export-to-pdf",
       );
 
-      await conditionPromise(() => printToPDF.calls.count() > 0);
+      await conditionPromise(() => printToPDF.mock.callCount() > 0);
 
-      const [html, filePath] = printToPDF.calls.argsFor(0);
-      expect(filePath).toBe(outputPath);
-      expect(html).toContain("<!DOCTYPE html>");
-      expect(html).toContain("class='markdown-preview'");
+      const [html, filePath] = printToPDF.mock.calls[0].arguments;
+      assert.equal(filePath, outputPath);
+      assert.ok(html.includes("<!DOCTYPE html>"));
+      assert.ok(html.includes("class='markdown-preview'"));
       // The preview's own stylesheet rides along, which is the whole point of
       // printing this document rather than the window it is displayed in.
-      expect(html).toContain("<style>");
+      assert.ok(html.includes("<style>"));
     });
 
-    it("waits for the selected PDF's physical output reservation before printing", async () => {
+    it("waits for the selected PDF's physical output reservation before printing", async (testContext) => {
       const taskPackage = await lumine.packages.activatePackage("tasks");
       const service = taskPackage.mainModule.provideTasks();
       const main = lumine.packages.getActivePackage("markdown-preview").mainModule;
@@ -995,11 +1050,11 @@ world\
       fs.symlinkSync(directory, alias, process.platform === "win32" ? "junction" : "dir");
       const destination = path.join(directory, "document.pdf");
       fs.writeFileSync(destination, "%PDF-previous\n");
-      spyOn(lumine.workspace.getMainWindow(), "showSaveDialog").and.resolveTo({
+      testContext.mock.method(lumine.workspace.getMainWindow(), "showSaveDialog", async () => ({
         canceled: false,
         filePath: path.join(alias, "document.pdf"),
-      });
-      const print = spyOn(lumine.application, "printToPDF").and.callThrough();
+      }));
+      const print = testContext.mock.method(lumine.application, "printToPDF");
       let release, enter;
       const held = new Promise((resolve) => (enter = resolve));
       const holder = service.withOutputLocks([destination], () => {
@@ -1013,8 +1068,8 @@ world\
           () => service.outputWaiters.size > 0,
           "PDF export waiting for Tasks",
         );
-        expect(print).not.toHaveBeenCalled();
-        expect(fs.readFileSync(destination, "utf8")).toBe("%PDF-previous\n");
+        assert.equal(print.mock.callCount(), 0);
+        assert.equal(fs.readFileSync(destination, "utf8"), "%PDF-previous\n");
       } finally {
         release();
         await holder;
@@ -1022,21 +1077,21 @@ world\
         await lumine.packages.deactivatePackage("tasks");
         fs.unlinkSync(alias);
       }
-      expect(print).toHaveBeenCalledTimes(1);
-      expect(fs.readFileSync(destination).subarray(0, 5).toString()).toBe("%PDF-");
-      expect(fs.statSync(destination).size).toBeGreaterThan(15);
+      assert.equal(print.mock.callCount(), 1);
+      assert.equal(fs.readFileSync(destination).subarray(0, 5).toString(), "%PDF-");
+      assert.ok(fs.statSync(destination).size > 15);
     });
 
-    it("cancels a waiting PDF export when its preview is closed", async () => {
+    it("cancels a waiting PDF export when its preview is closed", async (testContext) => {
       const taskPackage = await lumine.packages.activatePackage("tasks");
       const service = taskPackage.mainModule.provideTasks();
       const main = lumine.packages.getActivePackage("markdown-preview").mainModule;
       const destination = temp.path({ suffix: ".pdf" });
-      spyOn(lumine.workspace.getMainWindow(), "showSaveDialog").and.resolveTo({
+      testContext.mock.method(lumine.workspace.getMainWindow(), "showSaveDialog", async () => ({
         canceled: false,
         filePath: destination,
-      });
-      const print = spyOn(lumine.application, "printToPDF");
+      }));
+      const print = testContext.mock.method(lumine.application, "printToPDF", () => {});
       let release, enter;
       const held = new Promise((resolve) => (enter = resolve));
       const holder = service.withOutputLocks([destination], () => {
@@ -1052,7 +1107,7 @@ world\
         );
         preview.destroy();
         await exporting;
-        expect(print).not.toHaveBeenCalled();
+        assert.equal(print.mock.callCount(), 0);
       } finally {
         release();
         await holder;
@@ -1061,48 +1116,51 @@ world\
       }
     });
 
-    it("writes nothing when the save dialog is dismissed", async () => {
+    it("writes nothing when the save dialog is dismissed", async (testContext) => {
       const [, previewPane] = lumine.workspace.getCenter().getPanes();
       previewPane.activate();
 
-      spyOn(lumine.workspace.getMainWindow(), "showSaveDialog").and.returnValue(
+      testContext.mock.method(lumine.workspace.getMainWindow(), "showSaveDialog", () =>
         Promise.resolve({ canceled: true, filePath: undefined }),
       );
-      spyOn(lumine.application, "printToPDF");
+      testContext.mock.method(lumine.application, "printToPDF", () => {});
 
       await lumine.packages.getActivePackage("markdown-preview").mainModule.exportToPDF();
 
-      expect(lumine.application.printToPDF).not.toHaveBeenCalled();
+      assert.equal(lumine.application.printToPDF.mock.callCount(), 0);
     });
 
-    it("reports a failure from the main process instead of failing silently", async () => {
+    it("reports a failure from the main process instead of failing silently", async (testContext) => {
       const [, previewPane] = lumine.workspace.getCenter().getPanes();
       previewPane.activate();
 
-      spyOn(lumine.workspace.getMainWindow(), "showSaveDialog").and.returnValue(
+      testContext.mock.method(lumine.workspace.getMainWindow(), "showSaveDialog", () =>
         Promise.resolve({ canceled: false, filePath: temp.path({ suffix: ".pdf" }) }),
       );
-      spyOn(lumine.application, "printToPDF").and.returnValue(
+      testContext.mock.method(lumine.application, "printToPDF", () =>
         Promise.resolve({ outcome: "failure", error: { message: "no printer here" } }),
       );
-      spyOn(lumine.notifications, "addError");
+      testContext.mock.method(lumine.notifications, "addError", () => {});
 
       await lumine.packages.getActivePackage("markdown-preview").mainModule.exportToPDF();
 
-      expect(lumine.notifications.addError).toHaveBeenCalled();
-      expect(lumine.notifications.addError.calls.argsFor(0)[1].detail).toBe("no printer here");
+      assert.ok(lumine.notifications.addError.mock.callCount() > 0);
+      assert.equal(
+        lumine.notifications.addError.mock.calls[0].arguments[1].detail,
+        "no printer here",
+      );
     });
 
-    it("declines with a warning when no preview is open", async () => {
+    it("declines with a warning when no preview is open", async (testContext) => {
       lumine.workspace.getCenter().getPanes()[1].destroyItems();
       await lumine.workspace.open("subdir/file.txt");
-      spyOn(lumine.notifications, "addWarning");
-      spyOn(lumine.application, "printToPDF");
+      testContext.mock.method(lumine.notifications, "addWarning", () => {});
+      testContext.mock.method(lumine.application, "printToPDF", () => {});
 
       await lumine.packages.getActivePackage("markdown-preview").mainModule.exportToPDF();
 
-      expect(lumine.notifications.addWarning).toHaveBeenCalled();
-      expect(lumine.application.printToPDF).not.toHaveBeenCalled();
+      assert.ok(lumine.notifications.addWarning.mock.callCount() > 0);
+      assert.equal(lumine.application.printToPDF.mock.callCount(), 0);
     });
   });
 });

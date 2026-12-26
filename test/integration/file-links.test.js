@@ -1,40 +1,45 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const fs = require("@lumine-code/fs-plus");
 const temp = require("@lumine-code/fs-temp").track();
 
 describe("Markdown preview file links", () => {
+  let mocks, openWorkspaceItem;
   let preview;
   let directory;
   let container;
   let delegatedClick;
   let resolveFileLink;
 
-  beforeEach(async () => {
-    jasmine.useRealClock();
-    spyOn(lumine.packages, "hasActivatedInitialPackages").and.returnValue(true);
+  beforeEach(async (t) => {
+    mocks = t.mock;
+
+    t.mock.method(lumine.packages, "hasActivatedInitialPackages", () => true);
     await lumine.packages.activatePackage("markdown-preview");
-    const MarkdownPreviewView = require("../lib/markdown-preview-view");
-    resolveFileLink = require("../lib/file-link");
+    const MarkdownPreviewView = require("../../lib/markdown-preview-view");
+    resolveFileLink = require("../../lib/file-link");
     directory = temp.mkdirSync("markdown-links-");
     const sourcePath = path.join(directory, "source.md");
     fs.writeFileSync(sourcePath, "# Source");
     preview = new MarkdownPreviewView({ filePath: sourcePath });
-    jasmine.attachToDOM(lumine.workspace.getElement());
+    window.attachToDOM(lumine.workspace.getElement());
     await lumine.workspace.open(preview);
     await conditionPromise(() => preview.element.parentElement, "Markdown preview is mounted");
     container = preview.element.parentElement;
     // Observe delegation without letting real links reach the editor shell or navigate.
-    delegatedClick = jasmine.createSpy("delegated click");
+    delegatedClick = t.mock.fn();
     container.addEventListener("click", (event) => {
       delegatedClick(event);
       event.preventDefault();
       event.stopPropagation();
     });
     await preview.renderMarkdown();
-    spyOn(preview, "openLinkedFile").and.callThrough();
-    spyOn(lumine.workspace, "open").and.resolveTo();
-    spyOn(lumine.notifications, "addWarning");
+    t.mock.method(preview, "openLinkedFile");
+    openWorkspaceItem = lumine.workspace.open.bind(lumine.workspace);
+    t.mock.method(lumine.workspace, "open", async () => {});
+    t.mock.method(lumine.notifications, "addWarning", () => {});
     lumine.config.set("markdown-preview.allowUnsafeProtocols", false);
   });
 
@@ -44,19 +49,19 @@ describe("Markdown preview file links", () => {
   });
 
   async function render(markdown) {
-    spyOn(preview, "getMarkdownSource").and.resolveTo(markdown);
+    mocks.method(preview, "getMarkdownSource", async () => markdown);
     await preview.renderMarkdown();
   }
 
   function startClick(selector = "a") {
     const target = preview.element.querySelector(selector);
-    expect(target).not.toBeNull();
+    assert.notEqual(target, null);
     const event = new target.ownerDocument.defaultView.MouseEvent("click", {
       bubbles: true,
       cancelable: true,
     });
     target.dispatchEvent(event);
-    return { event, operation: preview.openLinkedFile.calls.mostRecent()?.returnValue };
+    return { event, operation: preview.openLinkedFile.mock.calls.at(-1)?.result };
   }
 
   async function click(selector) {
@@ -66,13 +71,13 @@ describe("Markdown preview file links", () => {
   }
 
   function expectOpen(filePath) {
-    const calls = lumine.workspace.open.calls;
-    expect(calls.count()).toBe(1);
-    const [openedPath, options] = calls.mostRecent()?.args ?? [];
-    expect(openedPath).toBe(filePath);
-    expect(options?.pane).toBe(lumine.workspace.paneForItem(preview));
-    expect(Object.prototype.toString.call(options?.signal)).toBe("[object AbortSignal]");
-    expect(options?.signal?.aborted).toBe(false);
+    const calls = lumine.workspace.open.mock.calls;
+    assert.equal(calls.length, 1);
+    const [openedPath, options] = calls[0].arguments;
+    assert.equal(openedPath, filePath);
+    assert.equal(options?.pane, lumine.workspace.paneForItem(preview));
+    assert.equal(Object.prototype.toString.call(options?.signal), "[object AbortSignal]");
+    assert.equal(options?.signal?.aborted, false);
   }
 
   function holdStat(filePath) {
@@ -80,7 +85,7 @@ describe("Markdown preview file links", () => {
     const gate = Promise.withResolvers();
     const nativeFs = require("node:fs").promises;
     const stat = nativeFs.stat.bind(nativeFs);
-    spyOn(nativeFs, "stat").and.callFake((candidate, ...args) => {
+    mocks.method(nativeFs, "stat", (candidate, ...args) => {
       if (candidate !== filePath) return stat(candidate, ...args);
       started.resolve();
       return gate.promise;
@@ -94,20 +99,20 @@ describe("Markdown preview file links", () => {
         lumine.config.set("markdown-preview.useOriginalParser", useOriginalParser);
       });
 
-      it("opens an inline link from a nested label relative to its source document", async () => {
+      it("opens an inline link from a nested label relative to its source document", async (t) => {
         const targetPath = path.join(directory, "target.md");
         fs.writeFileSync(targetPath, "# Target");
         // The active source editor is deliberately unrelated to the preview's file.
         const editor = lumine.workspace.buildTextEditor();
-        const activeEditor = spyOn(lumine.workspace, "getActiveTextEditor").and.returnValue(editor);
+        const activeEditor = t.mock.method(lumine.workspace, "getActiveTextEditor", () => editor);
         try {
           await render("[**Target**](target.md)");
           const event = await click("a strong");
 
           expectOpen(targetPath);
-          expect(activeEditor).not.toHaveBeenCalled();
-          expect(event.defaultPrevented).toBeTrue();
-          expect(delegatedClick).not.toHaveBeenCalled();
+          assert.equal(activeEditor.mock.callCount(), 0);
+          assert.equal(event.defaultPrevented, true);
+          assert.equal(delegatedClick.mock.callCount(), 0);
         } finally {
           editor.destroy();
         }
@@ -150,10 +155,10 @@ describe("Markdown preview file links", () => {
         fs.writeFileSync(targetPath, "# Target");
         await render(`<a href="${pathToFileURL(targetPath).href}">Target</a>`);
 
-        expect(preview.element.querySelector("a").hasAttribute("href")).toBeFalse();
+        assert.equal(preview.element.querySelector("a").hasAttribute("href"), false);
         await click();
 
-        expect(lumine.workspace.open).not.toHaveBeenCalled();
+        assert.equal(lumine.workspace.open.mock.callCount(), 0);
       });
     });
   }
@@ -163,16 +168,16 @@ describe("Markdown preview file links", () => {
 
     await click();
 
-    expect(lumine.workspace.open).not.toHaveBeenCalled();
-    expect(lumine.notifications.addWarning.calls.count()).toBe(1);
-    const [message, options] = lumine.notifications.addWarning.calls.mostRecent().args;
-    expect(message).toBe("Unable to open Markdown link");
-    expect(options.detail).toMatch(/ENOENT/);
-    expect(options.dismissable).toBeTrue();
+    assert.equal(lumine.workspace.open.mock.callCount(), 0);
+    assert.equal(lumine.notifications.addWarning.mock.callCount(), 1);
+    const [message, options] = lumine.notifications.addWarning.mock.calls.at(-1).arguments;
+    assert.equal(message, "Unable to open Markdown link");
+    assert.match(options.detail, /ENOENT/);
+    assert.equal(options.dismissable, true);
   });
 
   for (const detached of [false, true]) {
-    it(`opens a late link in the ${detached ? "detached" : "original"} preview pane without taking focus`, async () => {
+    it(`opens a late link in the ${detached ? "detached" : "original"} preview pane without taking focus`, async (t) => {
       const workspace = lumine.workspace;
       const targetPath = path.join(directory, "target.md");
       fs.writeFileSync(targetPath, "# Target");
@@ -183,11 +188,11 @@ describe("Markdown preview file links", () => {
       const nextPane = detached
         ? mainWindow.getEditorContainer().getActivePane()
         : pane.splitDown({ activate: false });
-      const focusedWindow = spyOn(workspace, "getFocusedWindow").and.returnValue(previewWindow);
+      const focusedWindow = t.mock.method(workspace, "getFocusedWindow", () => previewWindow);
       pane.activate();
       pane.setPendingItem(preview);
       const probe = holdStat(targetPath);
-      workspace.open.and.callThrough();
+      workspace.open.mock.mockImplementation(openWorkspaceItem);
 
       const { operation } = startClick();
       try {
@@ -198,24 +203,24 @@ describe("Markdown preview file links", () => {
           const resourcePath = lumine.application.getResourcePath();
           await require(path.join(resourcePath, "src/focus-test-window"))();
         }
-        focusedWindow.and.returnValue(mainWindow);
+        focusedWindow.mock.mockImplementation(() => mainWindow);
         nextPane.activate();
-        expect(workspace.getActivePane()).toBe(nextPane);
+        assert.equal(workspace.getActivePane(), nextPane);
       } finally {
         probe.release();
         await operation;
       }
 
       expectOpen(targetPath);
-      const options = workspace.open.calls.mostRecent().args[1];
-      expect(options.activateItem).toBeFalse();
-      expect(options.activatePane).toBeFalse();
-      expect(options.preservePending).toBeTrue();
-      expect(pane.getContainer().getWindow()).toBe(previewWindow);
-      expect(pane.itemForURI(targetPath)?.getText()).toBe("# Target");
-      expect(pane.getActiveItem()).toBe(preview);
-      expect(pane.getPendingItem()).toBe(preview);
-      expect(workspace.getActivePane()).toBe(nextPane);
+      const options = workspace.open.mock.calls.at(-1).arguments[1];
+      assert.equal(options.activateItem, false);
+      assert.equal(options.activatePane, false);
+      assert.equal(options.preservePending, true);
+      assert.equal(pane.getContainer().getWindow(), previewWindow);
+      assert.equal(pane.itemForURI(targetPath)?.getText(), "# Target");
+      assert.equal(pane.getActiveItem(), preview);
+      assert.equal(pane.getPendingItem(), preview);
+      assert.equal(workspace.getActivePane(), nextPane);
     });
   }
 
@@ -236,7 +241,7 @@ describe("Markdown preview file links", () => {
     }
 
     expectOpen(secondPath);
-    expect(lumine.notifications.addWarning).not.toHaveBeenCalled();
+    assert.equal(lumine.notifications.addWarning.mock.callCount(), 0);
   });
 
   it("cancels a foreground link while its workspace opener is pending if the pane loses focus", async () => {
@@ -262,7 +267,7 @@ describe("Markdown preview file links", () => {
         return item;
       },
     });
-    workspace.open.and.callThrough();
+    workspace.open.mock.mockImplementation(openWorkspaceItem);
 
     const { operation } = startClick();
     try {
@@ -279,12 +284,12 @@ describe("Markdown preview file links", () => {
       opener.dispose();
     }
 
-    expect(workspace.open).toHaveBeenCalledTimes(1);
+    assert.equal(workspace.open.mock.callCount(), 1);
     await conditionPromise(() => item?.isDestroyed(), "discarded unpresented link item");
-    expect(pane.getActiveItem()).toBe(preview);
-    expect(pane.getPendingItem()).toBe(preview);
-    expect(workspace.getActivePane()).toBe(nextPane);
-    expect(lumine.notifications.addWarning).not.toHaveBeenCalled();
+    assert.equal(pane.getActiveItem(), preview);
+    assert.equal(pane.getPendingItem(), preview);
+    assert.equal(workspace.getActivePane(), nextPane);
+    assert.equal(lumine.notifications.addWarning.mock.callCount(), 0);
   });
 
   it("aborts an unfinished workspace open when a newer link is clicked", async () => {
@@ -294,39 +299,42 @@ describe("Markdown preview file links", () => {
     for (const filePath of [firstPath, secondPath]) fs.writeFileSync(filePath, "# Target");
     await render("[First](first.md) [Second](second.md)");
     const firstOpen = Promise.withResolvers();
-    workspace.open.and.callFake((filePath) =>
+    workspace.open.mock.mockImplementation((filePath) =>
       filePath === firstPath ? firstOpen.promise : Promise.resolve(),
     );
 
     const { operation } = startClick("a:first-of-type");
     try {
-      await conditionPromise(() => workspace.open.calls.any(), "first link passed to workspace");
-      const { signal } = workspace.open.calls.mostRecent().args[1];
-      expect(signal.aborted).toBeFalse();
+      await conditionPromise(
+        () => workspace.open.mock.callCount() > 0,
+        "first link passed to workspace",
+      );
+      const { signal } = workspace.open.mock.calls.at(-1).arguments[1];
+      assert.equal(signal.aborted, false);
       await click("a:last-of-type");
-      expect(signal.aborted).toBeTrue();
-      expect(workspace.open.calls.allArgs().map(([filePath]) => filePath)).toEqual([
-        firstPath,
-        secondPath,
-      ]);
+      assert.equal(signal.aborted, true);
+      assert.deepEqual(
+        workspace.open.mock.calls.map((call) => call.arguments).map(([filePath]) => filePath),
+        [firstPath, secondPath],
+      );
     } finally {
       firstOpen.resolve();
       await operation;
     }
 
-    expect(lumine.notifications.addWarning).not.toHaveBeenCalled();
+    assert.equal(lumine.notifications.addWarning.mock.callCount(), 0);
   });
 
   it("keeps a late missing-file error quiet after the preview closes", async () => {
     await render("[Missing](missing.md)");
     const { operation } = startClick();
-    expect(operation).toEqual(jasmine.any(Promise));
+    assert.equal(operation instanceof Promise, true);
 
     preview.destroy();
     await operation;
 
-    expect(lumine.workspace.open).not.toHaveBeenCalled();
-    expect(lumine.notifications.addWarning).not.toHaveBeenCalled();
+    assert.equal(lumine.workspace.open.mock.callCount(), 0);
+    assert.equal(lumine.notifications.addWarning.mock.callCount(), 0);
   });
 
   it("aborts an unfinished workspace open when the preview leaves its pane", async () => {
@@ -336,20 +344,23 @@ describe("Markdown preview file links", () => {
     await render("[Target](target.md)");
     const pane = workspace.paneForItem(preview);
     const opening = Promise.withResolvers();
-    workspace.open.and.returnValue(opening.promise);
+    workspace.open.mock.mockImplementation(() => opening.promise);
     const { operation } = startClick();
     try {
-      await conditionPromise(() => workspace.open.calls.any(), "Markdown link passed to workspace");
-      const { signal } = workspace.open.calls.mostRecent().args[1];
-      expect(signal.aborted).toBe(false);
+      await conditionPromise(
+        () => workspace.open.mock.callCount() > 0,
+        "Markdown link passed to workspace",
+      );
+      const { signal } = workspace.open.mock.calls.at(-1).arguments[1];
+      assert.equal(signal.aborted, false);
       pane.moveItemToPane(preview, pane.splitRight());
-      expect(signal.aborted).toBe(true);
+      assert.equal(signal.aborted, true);
     } finally {
       opening.resolve();
       await operation;
     }
 
-    expect(lumine.notifications.addWarning).not.toHaveBeenCalled();
+    assert.equal(lumine.notifications.addWarning.mock.callCount(), 0);
   });
 
   it("completes an open that replaces its own pending preview", async () => {
@@ -358,19 +369,19 @@ describe("Markdown preview file links", () => {
     await render("[Target](target.md)");
     const pane = lumine.workspace.paneForItem(preview);
     pane.setPendingItem(preview);
-    lumine.workspace.open.and.callThrough();
+    lumine.workspace.open.mock.mockImplementation(openWorkspaceItem);
     try {
       await click();
       const target = pane.itemForURI(targetPath);
-      expect(target?.getText()).toBe("# Target");
-      expect(pane.getActiveItem()).toBe(target);
+      assert.equal(target?.getText(), "# Target");
+      assert.equal(pane.getActiveItem(), target);
       await conditionPromise(() => preview.destroyed, "pending preview replaced");
     } finally {
       const target = pane.itemForURI(targetPath);
       if (target) await pane.destroyItem(target, true);
     }
 
-    expect(lumine.notifications.addWarning).not.toHaveBeenCalled();
+    assert.equal(lumine.notifications.addWarning.mock.callCount(), 0);
   });
 
   it("does not open directories as linked files", async () => {
@@ -378,37 +389,39 @@ describe("Markdown preview file links", () => {
 
     await click();
 
-    expect(lumine.workspace.open).not.toHaveBeenCalled();
-    expect(lumine.notifications.addWarning.calls.count()).toBe(1);
-    const [message, options] = lumine.notifications.addWarning.calls.mostRecent().args;
-    expect(message).toBe("Unable to open Markdown link");
-    expect(options.detail).toMatch(/not a file/);
+    assert.equal(lumine.workspace.open.mock.callCount(), 0);
+    assert.equal(lumine.notifications.addWarning.mock.callCount(), 1);
+    const [message, options] = lumine.notifications.addWarning.mock.calls.at(-1).arguments;
+    assert.equal(message, "Unable to open Markdown link");
+    assert.match(options.detail, /not a file/);
   });
 
   it("reports an asynchronous workspace failure", async () => {
     fs.writeFileSync(path.join(directory, "target.md"), "# Target");
-    lumine.workspace.open.and.rejectWith(new Error("Opening failed"));
+    lumine.workspace.open.mock.mockImplementation(async () => {
+      throw new Error("Opening failed");
+    });
     await render("[Target](target.md)");
 
     await click();
 
-    expect(lumine.notifications.addWarning.calls.count()).toBe(1);
-    const [message, options] = lumine.notifications.addWarning.calls.mostRecent().args;
-    expect(message).toBe("Unable to open Markdown link");
-    expect(options.detail).toBe("Opening failed");
-    expect(options.dismissable).toBeTrue();
+    assert.equal(lumine.notifications.addWarning.mock.callCount(), 1);
+    const [message, options] = lumine.notifications.addWarning.mock.calls.at(-1).arguments;
+    assert.equal(message, "Unable to open Markdown link");
+    assert.equal(options.detail, "Opening failed");
+    assert.equal(options.dismissable, true);
   });
 
-  it("declines relative links in a preview without a source path", async () => {
+  it("declines relative links in a preview without a source path", async (t) => {
     fs.writeFileSync(path.join(directory, "target.md"), "# Target");
-    spyOn(preview, "getPath").and.returnValue(undefined);
+    t.mock.method(preview, "getPath", () => undefined);
     await render("[Target](target.md)");
 
     await click();
 
-    expect(lumine.workspace.open).not.toHaveBeenCalled();
-    expect(delegatedClick).toHaveBeenCalled();
-    expect(lumine.notifications.addWarning).not.toHaveBeenCalled();
+    assert.equal(lumine.workspace.open.mock.callCount(), 0);
+    assert.ok(delegatedClick.mock.callCount() > 0);
+    assert.equal(lumine.notifications.addWarning.mock.callCount(), 0);
   });
 
   it("declines malformed encodings and NUL characters before attempting to open a file", () => {
@@ -419,13 +432,14 @@ describe("Markdown preview file links", () => {
       "file:///tmp/target%ZZ.md",
       "file:///tmp/target%00.md",
     ]) {
-      expect(resolveFileLink(destination, preview.getPath())).toBeNull();
+      assert.equal(resolveFileLink(destination, preview.getPath()), null);
     }
   });
 
   it("accepts a file URL regardless of protocol casing", () => {
     const targetPath = path.join(directory, "target.md");
-    expect(resolveFileLink(pathToFileURL(targetPath).href.replace(/^file/, "FILE"))).toBe(
+    assert.equal(
+      resolveFileLink(pathToFileURL(targetPath).href.replace(/^file/, "FILE")),
       targetPath,
     );
   });
@@ -433,7 +447,7 @@ describe("Markdown preview file links", () => {
   if (process.platform !== "win32") {
     it("declines Windows paths on a different operating system", () => {
       for (const destination of ["C:/Docs/target.md", "\\\\server\\share\\target.md"]) {
-        expect(resolveFileLink(destination, preview.getPath())).toBeNull();
+        assert.equal(resolveFileLink(destination, preview.getPath()), null);
       }
     });
   }
@@ -454,8 +468,8 @@ describe("Markdown preview file links", () => {
 
     for (let index = 0; index < links.length; index++) await click(`#link-${index}`);
 
-    expect(preview.openLinkedFile).not.toHaveBeenCalled();
-    expect(lumine.workspace.open).not.toHaveBeenCalled();
-    expect(delegatedClick).toHaveBeenCalledTimes(links.length);
+    assert.equal(preview.openLinkedFile.mock.callCount(), 0);
+    assert.equal(lumine.workspace.open.mock.callCount(), 0);
+    assert.equal(delegatedClick.mock.callCount(), links.length);
   });
 });
