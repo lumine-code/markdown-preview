@@ -200,7 +200,7 @@ describe("Markdown preview file links", () => {
           // A real click in the main window first transfers native focus.
           await mainWindow.focus();
           const resourcePath = lumine.application.getResourcePath();
-          await require(path.join(resourcePath, "src/focus-test-window"))();
+          await require(path.join(resourcePath, "src/app/testing/focus-test-window"))();
         }
         focusedWindow.mock.mockImplementation(() => mainWindow);
         nextPane.activate();
