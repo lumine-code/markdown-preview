@@ -162,7 +162,7 @@ describe("Markdown Preview", function () {
       await expectPreviewInSplitPane();
     });
 
-    it("closes the existing preview when toggle is triggered a second time on the editor", async () => {
+    it("closes the existing preview when toggle is triggered a second time on the editor", () => {
       lumine.commands.dispatch(
         lumine.workspace.getActiveTextEditor().getElement(),
         "markdown-preview:toggle",
@@ -173,7 +173,7 @@ describe("Markdown Preview", function () {
       assert.equal(previewPane.getActiveItem(), undefined);
     });
 
-    it("closes the existing preview when toggle is triggered on it and it has focus", async () => {
+    it("closes the existing preview when toggle is triggered on it and it has focus", () => {
       const [editorPane, previewPane] = lumine.workspace.getCenter().getPanes();
       previewPane.activate();
 
@@ -313,7 +313,7 @@ describe("Markdown Preview", function () {
     describe("when the editor is destroyed", function () {
       beforeEach(() => lumine.workspace.getCenter().getPanes()[0].destroyActiveItem());
 
-      it("falls back to using the file path", async () => {
+      it("falls back to using the file path", () => {
         lumine.workspace.getCenter().getPanes()[1].activate();
         assert.equal(preview.file.path, lumine.workspace.getActivePaneItem().getPath());
       });
@@ -466,7 +466,7 @@ describe("Markdown Preview", function () {
       await lumine.workspace.open("code-block.md");
     });
 
-    it("requires its editor or preview scope and a configured grammar", async () => {
+    it("requires its editor or preview scope and a configured grammar", () => {
       lumine.config.set("markdown-preview.grammars", ["source.weird-md"]);
       const commands = lumine.commands
         .findCommands({ target: lumine.workspace.getElement() })
@@ -495,7 +495,7 @@ describe("Markdown Preview", function () {
       );
     });
 
-    it("disables dispatch when the grammar is not in the list", async () => {
+    it("disables dispatch when the grammar is not in the list", () => {
       lumine.config.set("markdown-preview.grammars", ["source.weird-md"]);
       const warnings = [];
       lumine.notifications.onDidAddNotification((notification) => warnings.push(notification));
@@ -616,13 +616,13 @@ describe("Markdown Preview", function () {
       });
 
       describe("when the code block's fence name has a matching grammar", function () {
-        it("tokenizes the code block with the grammar", async () => {
+        it("tokenizes the code block with the grammar", () => {
           assert.notEqual(preview.querySelector("pre span.entity.name.function.ruby"), undefined);
         });
       });
 
       describe("when the code block's fence name doesn't have a matching grammar", function () {
-        it("does not tokenize the code block", async () => {
+        it("does not tokenize the code block", () => {
           const block = preview.querySelector("pre.lang-kombucha");
           assert.ok(block.textContent.includes("drink-that-stuff:"));
           assert.equal(block.querySelectorAll('[class*="syntax--"]').length, 0);
@@ -630,7 +630,7 @@ describe("Markdown Preview", function () {
       });
 
       describe("when the code block contains empty lines", function () {
-        it("doesn't remove the empty lines", async () => {
+        it("doesn't remove the empty lines", () => {
           assert.equal(preview.querySelector("pre.lang-python").children.length, 6);
           assert.equal(
             preview.querySelector("pre.lang-python div:nth-child(2)").textContent.trim(),
@@ -985,18 +985,15 @@ world\
       assert.equal(fs.readFileSync(outputPath, "utf8"), "previous document\n");
       assert.deepEqual(fs.readdirSync(directory), ["document.html"]);
       assert.equal(workspace.paneForURI(outputPath), undefined);
-      assert.deepEqual(
-        notify.mock.calls.map((call) => call.arguments),
+      assert.deepEqual(globalThis.callArgs(notify), [
         [
-          [
-            "Could not save the Markdown Preview as HTML",
-            {
-              detail: "simulated write failure",
-              dismissable: true,
-            },
-          ],
+          "Could not save the Markdown Preview as HTML",
+          {
+            detail: "simulated write failure",
+            dismissable: true,
+          },
         ],
-      );
+      ]);
     });
   });
 

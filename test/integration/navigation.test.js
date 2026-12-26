@@ -64,8 +64,8 @@ describe("Markdown preview navigation", () => {
     adapter.navigateTo(view, child);
     await conditionPromise(
       () =>
-        publish.mock.calls
-          .map((call) => call.arguments)
+        globalThis
+          .callArgs(publish)
           .some(([, opts]) =>
             opts?.stateChanges?.some((change) => change.currentCount && change.path.length === 2),
           ),

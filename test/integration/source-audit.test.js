@@ -44,15 +44,12 @@ describe("Markdown source and syntax mapping audit", () => {
     });
     const notify = t.mock.method(lumine.notifications, "addError", () => {});
     assert.equal(helper.scopeForFenceName("js"), shipped.js);
-    assert.deepEqual(
-      notify.mock.calls.map((call) => call.arguments),
+    assert.deepEqual(globalThis.callArgs(notify), [
       [
-        [
-          "Unable to load custom syntax highlighting language identifiers",
-          { detail: error.toString() },
-        ],
+        "Unable to load custom syntax highlighting language identifiers",
+        { detail: error.toString() },
       ],
-    );
+    ]);
   });
   it("renders a valid null-valued YAML field without failing the complete document", async () => {
     const html = await renderer.toHTML("---\nnullable: null\n---\n# Body", __filename);

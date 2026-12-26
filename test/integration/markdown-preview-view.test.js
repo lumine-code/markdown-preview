@@ -120,8 +120,7 @@ describe("MarkdownPreviewView", function () {
     try {
       await conditionPromise(() => render.mock.callCount() === 2, "both HTML renderers started");
       preview.setPath(lumine.project.getDirectories()[0].resolve("subdir/code-block.md"));
-      for (const args of render.mock.calls.map((call) => call.arguments))
-        assert.equal(args[3].signal.aborted, true);
+      for (const args of globalThis.callArgs(render)) assert.equal(args[3].signal.aborted, true);
       await Promise.all(requests);
     } finally {
       held.resolve("<p>Previous file</p>");

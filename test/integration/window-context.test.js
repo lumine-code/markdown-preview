@@ -38,10 +38,7 @@ describe("Markdown preview window presentation", () => {
     preview.onDidChangeURI(changed);
     preview.onDidChangePath(moved);
     editor.getBuffer().setPath(second);
-    assert.deepEqual(
-      moved.mock.calls.map((call) => call.arguments),
-      [[second]],
-    );
+    assert.deepEqual(globalThis.callArgs(moved), [[second]]);
     assert.equal(changed.mock.callCount(), 0);
     assert.equal(workspace.getPaneItemForURI(uri), preview);
 
@@ -59,10 +56,11 @@ describe("Markdown preview window presentation", () => {
     preview.setPath(first);
     assert.equal(workspace.getPaneItemForURI(`markdown-preview://${second}`), undefined);
     assert.equal(workspace.getPaneItemForURI(`markdown-preview://${first}`), preview);
-    assert.deepEqual(
-      changed.mock.calls.map((call) => call.arguments),
-      [[next], [`markdown-preview://${second}`], [`markdown-preview://${first}`]],
-    );
+    assert.deepEqual(globalThis.callArgs(changed), [
+      [next],
+      [`markdown-preview://${second}`],
+      [`markdown-preview://${first}`],
+    ]);
   });
 
   it("toggles the matching preview in the invoking window without walking other panes", async (t) => {
@@ -129,16 +127,8 @@ describe("Markdown preview window presentation", () => {
     const local = await workspace.createItemForURI(filePath, options);
     try {
       assert.equal(local.editor, other);
-      assert.ok(
-        paths.mock.calls.some((call) =>
-          require("node:util").isDeepStrictEqual(call.arguments, [filePath, { pane }]),
-        ),
-      );
-      assert.ok(
-        ids.mock.calls.some((call) =>
-          require("node:util").isDeepStrictEqual(call.arguments, [other.id]),
-        ),
-      );
+      globalThis.assertCalledWith(paths, filePath, { pane });
+      globalThis.assertCalledWith(ids, other.id);
     } finally {
       local.destroy();
     }
@@ -234,10 +224,7 @@ describe("Markdown preview window presentation", () => {
 
     assert.equal(dialog.mock.callCount(), 1);
     assert.equal(unexpectedDialog.mock.callCount(), 0);
-    assert.deepEqual(
-      notify.mock.calls.map((call) => call.arguments),
-      [],
-    );
+    assert.deepEqual(globalThis.callArgs(notify), []);
     assert.ok((await fs.readFile(filePath, "utf8")).includes("<h1>Exported Markdown</h1>"));
     assert.equal(workspace.paneForURI(filePath), undefined);
     assert.equal(workspace.paneForItem(preview).getActiveItem(), preview);

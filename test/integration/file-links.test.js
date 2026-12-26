@@ -314,7 +314,7 @@ describe("Markdown preview file links", () => {
       await click("a:last-of-type");
       assert.equal(signal.aborted, true);
       assert.deepEqual(
-        workspace.open.mock.calls.map((call) => call.arguments).map(([filePath]) => filePath),
+        globalThis.callArgs(workspace.open).map(([filePath]) => filePath),
         [firstPath, secondPath],
       );
     } finally {

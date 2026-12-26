@@ -58,10 +58,7 @@ describe("Markdown source and presentation budgets", () => {
     const error = t.mock.method(lumine.notifications, "addError", () => {});
     await lumine.commands.dispatch(editor.getElement(), "markdown-preview:copy-html");
     assert.equal(render.mock.calls.at(0).arguments[0], source);
-    assert.deepEqual(
-      copy.mock.calls.map((call) => call.arguments),
-      [["<p>selected</p>"]],
-    );
+    assert.deepEqual(globalThis.callArgs(copy), [["<p>selected</p>"]]);
 
     read.mock.resetCalls();
     length.mock.mockImplementation(() => budget.MAX_SOURCE_UNITS + 1);
