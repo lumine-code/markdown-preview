@@ -190,6 +190,84 @@ describe("live Markdown preview", () => {
     assert.equal(view.element.querySelector("h1").textContent, "Updated");
   });
 
+  for (const change of ["preview tabs", "source tabs", "active panes"]) {
+    it(`respects the newer choice after switching away and back between ${change}`, async (t) => {
+      const workspace = lumine.workspace;
+      const pane = workspace.paneForItem(view);
+      const source = workspace.paneForItem(editor);
+      const other = await workspace.open(undefined, {
+        pane: change === "preview tabs" ? pane : source,
+      });
+      const selected = await workspace.open(undefined, { pane });
+      source.activateItem(editor);
+      source.activate();
+      editor.getElement().focus();
+      const held = Promise.withResolvers();
+      t.mock.method(view, "getMarkdownSource", () => held.promise);
+      const edited = t.mock.method(view, "sourceEdited");
+      lumine.config.set("markdown-preview.liveUpdate", true);
+      editor.getBuffer().append("\n\nEdited");
+      editor.getBuffer().emitDidStopChangingEvent();
+      const rendering = view.currentRender.promise;
+      try {
+        assert.equal(pane.getActiveItem(), selected);
+        if (change === "preview tabs") {
+          pane.activateItem(other);
+          pane.activateItem(selected);
+        } else if (change === "source tabs") {
+          source.activateItem(other);
+          source.activateItem(editor);
+        } else {
+          pane.activate();
+          source.activate();
+        }
+        editor.getElement().focus();
+      } finally {
+        held.resolve("# Updated");
+        await rendering;
+        await edited.mock.calls.at(-1).result;
+      }
+      assert.equal(view.element.querySelector("h1").textContent, "Updated");
+      assert.ok(pane.getActiveItem() === selected);
+      assert.ok(source.isActive());
+      assert.ok(editor.getElement().contains(document.activeElement));
+    });
+  }
+
+  it("copies both scroll offsets from a hidden preview, including a return to the origin", async () => {
+    editor.setText(
+      '# Scroll\n\n<div style="width: 10000px">Wide</div>\n\n' +
+        "Scrolled paragraph.\n\n".repeat(300),
+    );
+    await view.renderMarkdown();
+    const pane = lumine.workspace.paneForItem(view);
+    const other = await lumine.workspace.open(undefined, { pane });
+    const offsets = ({ scrollLeft, scrollTop }) => [scrollLeft, scrollTop];
+    for (const position of [
+      [80, 500],
+      [0, 0],
+    ]) {
+      pane.activateItem(view);
+      assert.notDeepEqual(offsets(view.element), position);
+      const scrolled = Promise.withResolvers();
+      view.element.addEventListener("scroll", scrolled.resolve, { once: true });
+      view.element.scrollTo(...position);
+      assert.deepEqual(offsets(view.element), position);
+      await scrolled.promise;
+      pane.activateItem(other);
+      assert.deepEqual(offsets(view.serialize()), position);
+      const copy = view.copy();
+      try {
+        assert.deepEqual(offsets(copy.serialize()), position);
+        await lumine.workspace.open(copy, { pane });
+        await copy.currentRender.promise;
+        assert.deepEqual(offsets(copy.element), position);
+      } finally {
+        copy.destroy();
+      }
+    }
+  });
+
   it("restores a copied viewport only after its tab acquires a layout box", async () => {
     editor.setText("# Scroll\n\n" + "Scrolled paragraph.\n\n".repeat(300));
     await view.renderMarkdown();
