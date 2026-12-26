@@ -1,8 +1,7 @@
 const { describe, beforeEach, it } = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("path");
-const fs = require("@lumine-code/fs-plus");
-const temp = require("@lumine-code/fs-temp").track();
+const fs = require("node:fs");
 
 describe("Markdown Preview", function () {
   let preview = null;
@@ -10,8 +9,8 @@ describe("Markdown Preview", function () {
 
   beforeEach(async (testContext) => {
     const fixturesPath = path.join(__dirname, "../../spec", "fixtures");
-    const tempPath = temp.mkdirSync("lumine");
-    fs.copySync(fixturesPath, tempPath);
+    const tempPath = globalThis.createTempDirectory("lumine");
+    fs.cpSync(fixturesPath, tempPath, { recursive: true });
     lumine.project.setPaths([tempPath]);
 
     window.attachToDOM(lumine.views.getView(lumine.workspace));
@@ -714,7 +713,7 @@ world\
         lumine.project.removePath(projectPath);
       }
 
-      const filePath = path.join(temp.mkdirSync("lumine"), "bar.md");
+      const filePath = path.join(globalThis.createTempDirectory("lumine"), "bar.md");
       fs.writeFileSync(filePath, "![rel path](/foo.png)");
 
       await lumine.workspace.open(filePath);
@@ -793,7 +792,7 @@ world\
       const [editorPane, previewPane] = lumine.workspace.getCenter().getPanes();
       editorPane.activate();
 
-      const outputPath = temp.path({ suffix: ".html" });
+      const outputPath = path.join(globalThis.createTempDirectory("preview-"), "output.html");
       assert.equal(fs.existsSync(outputPath), false);
 
       testContext.mock.method(preview, "getSaveDialogOptions", () => ({
@@ -815,7 +814,7 @@ world\
       const [, previewPane] = lumine.workspace.getCenter().getPanes();
       previewPane.activate();
 
-      const outputPath = temp.path({ suffix: ".html" });
+      const outputPath = path.join(globalThis.createTempDirectory("preview-"), "output.html");
       assert.equal(fs.existsSync(outputPath), false);
 
       testContext.mock.method(preview, "getSaveDialogOptions", () => ({
@@ -840,7 +839,7 @@ world\
       });
       previewPane.activate();
 
-      const outputPath = temp.path({ suffix: ".html" });
+      const outputPath = path.join(globalThis.createTempDirectory("preview-"), "output.html");
       const html = "<!DOCTYPE html><p>Exported Markdown</p>\n";
       testContext.mock.method(workspace.getMainWindow(), "showSaveDialog", async () => ({
         filePath: outputPath,
@@ -873,7 +872,7 @@ world\
       const editor = editorPane.getActiveItem();
       previewPane.activate();
 
-      const outputPath = temp.path({ suffix: ".html" });
+      const outputPath = path.join(globalThis.createTempDirectory("preview-"), "output.html");
       const dialogGate = Promise.withResolvers();
       const dialog = testContext.mock.method(
         workspace.getMainWindow(),
@@ -892,7 +891,7 @@ world\
         await exporting;
       }
 
-      assert.equal(fs.isFileSync(outputPath), true);
+      assert.equal(fs.statSync(outputPath).isFile(), true);
       assert.equal(workspace.getActivePane(), editorPane);
       assert.equal(editorPane.getActiveItem(), editor);
       assert.equal(workspace.paneForURI(outputPath), undefined);
@@ -903,7 +902,7 @@ world\
       const workspace = lumine.workspace;
       const [editorPane, previewPane] = workspace.getCenter().getPanes();
       previewPane.activate();
-      const outputPath = temp.path({ suffix: ".html" });
+      const outputPath = path.join(globalThis.createTempDirectory("preview-"), "output.html");
       testContext.mock.method(workspace.getMainWindow(), "showSaveDialog", async () => ({
         filePath: outputPath,
       }));
@@ -920,7 +919,7 @@ world\
           () => opening.mock.callCount() > 0,
           "HTML export entering workspace.open",
         );
-        assert.equal(fs.isFileSync(outputPath), true);
+        assert.equal(fs.statSync(outputPath).isFile(), true);
         editorPane.activate();
       } finally {
         openingGate.resolve();
@@ -936,7 +935,7 @@ world\
       const workspace = lumine.workspace;
       const [, previewPane] = workspace.getCenter().getPanes();
       previewPane.activate();
-      const outputPath = temp.path({ suffix: ".html" });
+      const outputPath = path.join(globalThis.createTempDirectory("preview-"), "output.html");
       testContext.mock.method(workspace.getMainWindow(), "showSaveDialog", async () => ({
         filePath: outputPath,
       }));
@@ -966,7 +965,7 @@ world\
       const workspace = lumine.workspace;
       const [, previewPane] = workspace.getCenter().getPanes();
       previewPane.activate();
-      const directory = temp.mkdirSync("markdown-html-export");
+      const directory = globalThis.createTempDirectory("markdown-html-export");
       const outputPath = path.join(directory, "document.html");
       fs.writeFileSync(outputPath, "previous document\n");
       testContext.mock.method(workspace.getMainWindow(), "showSaveDialog", async () => ({
@@ -1011,7 +1010,7 @@ world\
       const [editorPane] = lumine.workspace.getCenter().getPanes();
       editorPane.activate();
 
-      const outputPath = temp.path({ suffix: ".pdf" });
+      const outputPath = path.join(globalThis.createTempDirectory("preview-"), "output.pdf");
       testContext.mock.method(preview, "getPDFSaveDialogOptions", () => ({
         defaultPath: outputPath,
       }));
@@ -1042,8 +1041,8 @@ world\
       const taskPackage = await lumine.packages.activatePackage("tasks");
       const service = taskPackage.mainModule.provideTasks();
       const main = lumine.packages.getActivePackage("markdown-preview").mainModule;
-      const directory = temp.mkdirSync("markdown-print");
-      const alias = path.join(temp.mkdirSync("markdown-print-alias"), "out");
+      const directory = globalThis.createTempDirectory("markdown-print");
+      const alias = path.join(globalThis.createTempDirectory("markdown-print-alias"), "out");
       fs.symlinkSync(directory, alias, process.platform === "win32" ? "junction" : "dir");
       const destination = path.join(directory, "document.pdf");
       fs.writeFileSync(destination, "%PDF-previous\n");
@@ -1083,7 +1082,7 @@ world\
       const taskPackage = await lumine.packages.activatePackage("tasks");
       const service = taskPackage.mainModule.provideTasks();
       const main = lumine.packages.getActivePackage("markdown-preview").mainModule;
-      const destination = temp.path({ suffix: ".pdf" });
+      const destination = path.join(globalThis.createTempDirectory("preview-"), "output.pdf");
       testContext.mock.method(lumine.workspace.getMainWindow(), "showSaveDialog", async () => ({
         canceled: false,
         filePath: destination,
@@ -1132,7 +1131,10 @@ world\
       previewPane.activate();
 
       testContext.mock.method(lumine.workspace.getMainWindow(), "showSaveDialog", () =>
-        Promise.resolve({ canceled: false, filePath: temp.path({ suffix: ".pdf" }) }),
+        Promise.resolve({
+          canceled: false,
+          filePath: path.join(globalThis.createTempDirectory("preview-"), "output.pdf"),
+        }),
       );
       testContext.mock.method(lumine.application, "printToPDF", () =>
         Promise.resolve({ outcome: "failure", error: { message: "no printer here" } }),

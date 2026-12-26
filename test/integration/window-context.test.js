@@ -2,7 +2,6 @@ const { describe, beforeEach, afterEach, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
-const temp = require("@lumine-code/fs-temp").track();
 
 describe("Markdown preview window presentation", () => {
   let main;
@@ -19,7 +18,7 @@ describe("Markdown preview window presentation", () => {
 
   it("tracks the draft across splits and switches the indexed URI only when its source changes", async (t) => {
     const workspace = lumine.workspace;
-    const directory = temp.mkdirSync("markdown-source-handoff");
+    const directory = globalThis.createTempDirectory("markdown-source-handoff");
     const first = path.join(directory, "first.md");
     const second = path.join(directory, "second.md");
     await fs.writeFile(second, "# Saved");
@@ -98,7 +97,9 @@ describe("Markdown preview window presentation", () => {
     t.mock.method(workspace.getMainWindow(), "showSaveDialog", () => dialog.promise);
     const print = t.mock.method(view, "exportToPDF", async () => {});
     const exporting = main.exportToPDF();
-    editor.getBuffer().setPath(path.join(temp.mkdirSync("markdown-renamed"), "source.md"));
+    editor
+      .getBuffer()
+      .setPath(path.join(globalThis.createTempDirectory("markdown-renamed"), "source.md"));
     editor.getBuffer().setPath(null);
     dialog.resolve({ filePath: "obsolete.pdf" });
     await exporting;
@@ -107,7 +108,10 @@ describe("Markdown preview window presentation", () => {
 
   it("uses the requested pane's source and keeps live Markdown when only another window has it", async (t) => {
     const workspace = lumine.workspace;
-    const filePath = path.join(temp.mkdirSync("markdown-window-source"), "document.md");
+    const filePath = path.join(
+      globalThis.createTempDirectory("markdown-window-source"),
+      "document.md",
+    );
     const original = await workspace.open(filePath);
     const grammar = lumine.grammars.grammarForScopeName("source.gfm");
     original.setGrammar(grammar);
@@ -203,7 +207,10 @@ describe("Markdown preview window presentation", () => {
     await extra.focus();
     preview.element.focus();
 
-    const filePath = path.join(temp.mkdirSync("markdown-html-export"), "document.html");
+    const filePath = path.join(
+      globalThis.createTempDirectory("markdown-html-export"),
+      "document.html",
+    );
     const dialog = t.mock.method(extra, "showSaveDialog", async () => ({ filePath }));
     const unexpectedDialog = t.mock.method(mainWindow, "showSaveDialog", () => {});
     const notify = t.mock.method(lumine.notifications, "addError");

@@ -2,8 +2,7 @@ const { describe, beforeEach, afterEach, it } = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
-const fs = require("@lumine-code/fs-plus");
-const temp = require("@lumine-code/fs-temp").track();
+const fs = require("node:fs");
 
 describe("Markdown preview file links", () => {
   let mocks, openWorkspaceItem;
@@ -20,7 +19,7 @@ describe("Markdown preview file links", () => {
     await lumine.packages.activatePackage("markdown-preview");
     const MarkdownPreviewView = require("../../lib/markdown-preview-view");
     resolveFileLink = require("../../lib/file-link");
-    directory = temp.mkdirSync("markdown-links-");
+    directory = globalThis.createTempDirectory("markdown-links-");
     const sourcePath = path.join(directory, "source.md");
     fs.writeFileSync(sourcePath, "# Source");
     preview = new MarkdownPreviewView({ filePath: sourcePath });

@@ -8,8 +8,7 @@ const assert = require("node:assert/strict");
  */
 const path = require("path");
 const { pathToFileURL } = require("node:url");
-const fs = require("@lumine-code/fs-plus");
-const temp = require("@lumine-code/fs-temp").track();
+const fs = require("node:fs");
 
 describe("MarkdownPreviewView", function () {
   let preview = null;
@@ -17,8 +16,6 @@ describe("MarkdownPreviewView", function () {
   let renderer;
 
   beforeEach(async (testContext) => {
-    // Makes _.debounce work
-
     testContext.mock.method(lumine.packages, "hasActivatedInitialPackages", () => true);
 
     await lumine.packages.activatePackage(
@@ -36,6 +33,25 @@ describe("MarkdownPreviewView", function () {
   });
 
   afterEach(() => preview.destroy());
+
+  it("coalesces grammar changes and cancels pending work when closed", async (t) => {
+    await preview.renderMarkdown();
+    const render = t.mock.method(preview, "renderMarkdown", async () => {});
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const grammar = lumine.grammars.grammarForScopeName("source.js");
+    const changed = () => lumine.grammars.emitter.emit("did-update-grammar", grammar);
+    changed();
+    t.mock.timers.tick(100);
+    changed();
+    t.mock.timers.tick(249);
+    assert.equal(render.mock.callCount(), 0);
+    t.mock.timers.tick(1);
+    assert.equal(render.mock.callCount(), 1);
+    changed();
+    preview.destroy();
+    t.mock.timers.tick(250);
+    assert.equal(render.mock.callCount(), 1);
+  });
 
   it("scrolls a focused preview by a normal and a precise step", async () => {
     await preview.renderMarkdown();
@@ -345,7 +361,7 @@ describe("MarkdownPreviewView", function () {
     });
 
     it("does not recreate a preview when the file no longer exists", async () => {
-      const filePath = path.join(temp.mkdirSync("markdown-preview-"), "foo.md");
+      const filePath = path.join(globalThis.createTempDirectory("markdown-preview-"), "foo.md");
       fs.writeFileSync(filePath, "# Hi");
 
       preview.destroy();
@@ -355,7 +371,7 @@ describe("MarkdownPreviewView", function () {
       // its handle is released, otherwise `removeSync` can't delete the still-open
       // file on Windows and the "file no longer exists" precondition wouldn't hold.
       await preview.renderMarkdown().catch(() => {});
-      fs.removeSync(filePath);
+      fs.rmSync(filePath, { force: true });
 
       newPreview = lumine.deserializers.deserialize(serialized);
       assert.equal(newPreview, undefined);
@@ -518,7 +534,7 @@ end\
 
         lumine.config.set("markdown-preview.allowUnsafeProtocols", true);
 
-        const filePath = path.join(temp.mkdirSync("lumine"), "foo.md");
+        const filePath = path.join(globalThis.createTempDirectory("lumine"), "foo.md");
         // Use forward slashes in the Markdown URL so the absolute path is a
         // valid link on Windows too (backslashes get percent-encoded).
         fs.writeFileSync(filePath, `![absolute](${filePath.replace(/\\/g, "/")})`);
@@ -539,7 +555,7 @@ end\
 
       lumine.config.set("markdown-preview.allowUnsafeProtocols", false);
 
-      const filePath = path.join(temp.mkdirSync("lumine"), "foo.md");
+      const filePath = path.join(globalThis.createTempDirectory("lumine"), "foo.md");
       fs.writeFileSync(filePath, `![absolute](${pathToFileURL(filePath).href})`);
       preview = new MarkdownPreviewView({ filePath });
       window.attachToDOM(preview.element);
@@ -624,7 +640,10 @@ end\
     });
 
     it("saves the rendered HTML and opens it", async (testContext) => {
-      const outputPath = fs.realpathSync(temp.mkdirSync()) + "output.html";
+      const outputPath = path.join(
+        fs.realpathSync(globalThis.createTempDirectory()),
+        "output.html",
+      );
 
       const createRule = (selector, css) => ({
         selectorText: selector,
@@ -650,7 +669,7 @@ end\
 
       await preview.renderMarkdown();
 
-      assert.equal(fs.isFileSync(outputPath), false);
+      assert.equal(fs.existsSync(outputPath), false);
       testContext.mock.method(preview, "getSaveDialogOptions", () => ({
         defaultPath: outputPath,
       }));
