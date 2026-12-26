@@ -47,7 +47,7 @@ def foo()
 
 ![Image2](/tmp/image2.png)
 
-![Image3](http://github.com/image3.png)
+![Image3](../github-style-swatch.svg)
 
 lorem
 ipsum

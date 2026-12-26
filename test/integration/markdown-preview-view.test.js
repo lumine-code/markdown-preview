@@ -7,6 +7,7 @@ const assert = require("node:assert/strict");
  * Full docs: https://github.com/decaffeinate/decaffeinate/blob/master/docs/suggestions.md
  */
 const path = require("path");
+const { pathToFileURL } = require("node:url");
 const fs = require("@lumine-code/fs-plus");
 const temp = require("@lumine-code/fs-temp").track();
 
@@ -533,26 +534,27 @@ end\
       });
     });
 
-    it("removes the URL when allowUnsafeProtocols is false", async () => {
+    it("strips an explicit file URL when allowUnsafeProtocols is false", async () => {
       preview.destroy();
 
       lumine.config.set("markdown-preview.allowUnsafeProtocols", false);
 
       const filePath = path.join(temp.mkdirSync("lumine"), "foo.md");
-      fs.writeFileSync(filePath, `![absolute](${filePath})`);
+      fs.writeFileSync(filePath, `![absolute](${pathToFileURL(filePath).href})`);
       preview = new MarkdownPreviewView({ filePath });
       window.attachToDOM(preview.element);
 
       await preview.renderMarkdown();
 
-      assert.match(preview.element.querySelector("img[alt=absolute]").src, new RegExp(""));
+      assert.equal(preview.element.querySelector("img[alt=absolute]").getAttribute("src"), null);
     });
 
-    describe("when the image uses a web URL", function () {
-      it("doesn't change the URL", function () {
-        const image = preview.element.querySelector("img[alt=Image3]");
-        assert.equal(image.src, "http://github.com/image3.png");
-      });
+    it("resolves an image from the parent directory in the mounted preview", () => {
+      const image = preview.element.querySelector("img[alt=Image3]");
+      assert.equal(
+        image.getAttribute("src"),
+        lumine.project.getDirectories()[0].resolve("github-style-swatch.svg"),
+      );
     });
   });
 

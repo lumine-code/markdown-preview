@@ -18,7 +18,10 @@ describe("Markdown renderer sanitized DOM", () => {
     const cache = new renderer.EditorCache();
     try {
       const [fragment] = await renderer.toDOMFragment(markdown, filePath, undefined, cache);
-      const element = document.createElement("div");
+      // Adopting images into the live document can start downloads even if
+      // the container is detached. Inspect the sanitizer's inert DOM directly.
+      assert.equal(fragment.ownerDocument.defaultView, null);
+      const element = fragment.ownerDocument.createElement("div");
       element.appendChild(fragment);
       return element;
     } finally {
@@ -164,7 +167,7 @@ describe("Markdown renderer sanitized DOM", () => {
         "",
         "## A<br>B",
         "",
-        "## Image ![Alt name](https://example.com/image.png)",
+        "## Image ![Alt name](image.png)",
         "",
         "## <code>one</code><code>two</code>",
       ].join("\n"),
@@ -254,9 +257,11 @@ describe("Markdown renderer sanitized DOM", () => {
         assert.equal(element.querySelector("img").getAttribute("src"), imagePath("file.markdown"));
       });
 
-      it("loads GitHub blob image links as raw content without rewriting other hosts", async () => {
+      it("rewrites GitHub blob images while preserving ordinary web URLs", async () => {
         const element = await render(
           [
+            "![Ordinary](http://github.com/image3.png)",
+            "",
             "![GitHub](https://github.com/lumine-code/lumine/blob/master/image.png)",
             "",
             "![Other](https://github.com.example.org/owner/repo/blob/main/image.png)",
@@ -264,6 +269,10 @@ describe("Markdown renderer sanitized DOM", () => {
             '<img alt="Raw" src="https://github.com/blob/blob/blob/master/image.png?raw=1#fragment">',
           ].join("\n"),
           filePath,
+        );
+        assert.equal(
+          element.querySelector('img[alt="Ordinary"]').src,
+          "http://github.com/image3.png",
         );
         assert.equal(
           element.querySelector('img[alt="GitHub"]').getAttribute("src"),
