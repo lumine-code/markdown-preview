@@ -183,7 +183,7 @@
     "eslint-plugin-n": "^18.6.0",
     "github-markdown-css": "^5.9.0",
     "globals": "^17.15.0",
-    "language-ruby": "github:lumine-code/language-ruby#fb65bedac1efa0f609698a13c31bafbc8bb5e751",
+    "language-ruby": "github:lumine-code/language-ruby#19b4d211566b9cf9175b76281101b71574c80b98",
     "prettier": "^3.10.2"
   }
 }
