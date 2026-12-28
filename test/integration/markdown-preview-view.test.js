@@ -55,7 +55,7 @@ describe("MarkdownPreviewView", function () {
 
   it("scrolls a focused preview by a normal and a precise step", async () => {
     await preview.renderMarkdown();
-    lumine.config.set("editor.smoothScrolling", false);
+    lumine.config.set("core.smoothScrolling", false);
     preview.element.style.cssText =
       "position:fixed;top:0;left:0;width:500px;height:240px;overflow:auto";
     const extra = document.createElement("div");
@@ -84,7 +84,7 @@ describe("MarkdownPreviewView", function () {
 
   it("starts a new step from the position set by intervening page navigation", async () => {
     await preview.renderMarkdown();
-    lumine.config.set("editor.smoothScrolling", true);
+    lumine.config.set("core.smoothScrolling", true);
     const port = preview.element;
     port.style.cssText = "position:fixed;top:0;left:0;width:500px;height:240px;overflow:auto";
     const extra = document.createElement("div");
