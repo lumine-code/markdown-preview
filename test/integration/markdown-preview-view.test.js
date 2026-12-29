@@ -513,7 +513,9 @@ end\
         const image = preview.element.querySelector("img[alt=Image1]");
         assert.equal(
           image.getAttribute("src"),
-          lumine.project.getDirectories()[0].resolve("subdir/image1.png"),
+          lumine.application.getMediaURL(
+            lumine.project.getDirectories()[0].resolve("subdir/image1.png"),
+          ),
         );
       });
     });
@@ -523,13 +525,15 @@ end\
         const image = preview.element.querySelector("img[alt=Image2]");
         assert.equal(
           image.getAttribute("src"),
-          lumine.project.getDirectories()[0].resolve("tmp/image2.png"),
+          lumine.application.getMediaURL(
+            lumine.project.getDirectories()[0].resolve("tmp/image2.png"),
+          ),
         );
       });
     });
 
     describe("when the image uses an absolute path that exists", function () {
-      it("doesn't change the URL when allowUnsafeProtocols is true", async () => {
+      it("addresses the absolute local image when allowUnsafeProtocols is true", async () => {
         preview.destroy();
 
         lumine.config.set("markdown-preview.allowUnsafeProtocols", true);
@@ -545,7 +549,7 @@ end\
 
         assert.equal(
           preview.element.querySelector("img[alt=absolute]").getAttribute("src"),
-          filePath,
+          lumine.application.getMediaURL(filePath),
         );
       });
     });
@@ -565,12 +569,16 @@ end\
       assert.equal(preview.element.querySelector("img[alt=absolute]").getAttribute("src"), null);
     });
 
-    it("resolves an image from the parent directory in the mounted preview", () => {
+    it("resolves an image from the parent directory in the mounted preview", async () => {
       const image = preview.element.querySelector("img[alt=Image3]");
       assert.equal(
         image.getAttribute("src"),
-        lumine.project.getDirectories()[0].resolve("github-style-swatch.svg"),
+        lumine.application.getMediaURL(
+          lumine.project.getDirectories()[0].resolve("github-style-swatch.svg"),
+        ),
       );
+      await image.decode();
+      assert.ok(image.naturalWidth > 0);
     });
   });
 

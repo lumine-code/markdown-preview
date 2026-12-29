@@ -230,7 +230,7 @@ describe("Markdown renderer sanitized DOM", () => {
     describe(`responsive images with ${useOriginalParser ? "marked" : "markdown-it"}`, () => {
       const filePath = path.join(__dirname, "../../spec", "fixtures", "subdir", "file.markdown");
       const imagePath = (name) => path.resolve(path.dirname(filePath), name);
-      const imageURL = (name) => pathToFileURL(imagePath(name)).href;
+      const imageURL = (name) => lumine.application.getMediaURL(imagePath(name));
 
       beforeEach(() => {
         lumine.config.set("markdown-preview.useOriginalParser", useOriginalParser);
@@ -245,7 +245,7 @@ describe("Markdown renderer sanitized DOM", () => {
           element.querySelector("source").getAttribute("srcset"),
           `${imageURL("dark.png")} 1x, ${imageURL("dark large.png")} 2x`,
         );
-        assert.equal(element.querySelector("img").getAttribute("src"), imagePath("light.png"));
+        assert.equal(element.querySelector("img").getAttribute("src"), imageURL("light.png"));
         assert.equal(
           element.querySelector("img").getAttribute("srcset"),
           `${imageURL("small.png")} 480w, ${imageURL("large.png")} 960w`,
@@ -254,7 +254,20 @@ describe("Markdown renderer sanitized DOM", () => {
 
       it("resolves a Markdown image before exposing an existing local file URL", async () => {
         const element = await render("![Existing local image](file.markdown)", filePath);
-        assert.equal(element.querySelector("img").getAttribute("src"), imagePath("file.markdown"));
+        assert.equal(element.querySelector("img").getAttribute("src"), imageURL("file.markdown"));
+      });
+
+      it("preserves query strings and fragments and keeps window URLs out of exports", async () => {
+        const markdown = '<img src="local%20name.svg?v=2#logo" srcset="other.png 2x">';
+        const element = await render(markdown, filePath);
+        assert.equal(
+          element.querySelector("img").getAttribute("src"),
+          imageURL("local name.svg") + "?v=2#logo",
+        );
+        const html = await renderer.toHTML(markdown, filePath);
+        assert.ok(!html.includes("lumine-media:"));
+        assert.ok(html.includes(pathToFileURL(imagePath("local name.svg")).href + "?v=2#logo"));
+        assert.ok(html.includes(pathToFileURL(imagePath("other.png")).href + " 2x"));
       });
 
       it("rewrites GitHub blob images while preserving ordinary web URLs", async () => {
@@ -304,16 +317,21 @@ describe("Markdown renderer sanitized DOM", () => {
       });
 
       it("sanitizes every srcset candidate using the current protocol setting", async () => {
+        const local = pathToFileURL(imagePath("image.png")).href;
+        const drive =
+          process.platform === "win32"
+            ? lumine.application.getMediaURL(path.normalize("C:/images/example.png"))
+            : "file:///C:/images/example.png";
         for (const allowUnsafeProtocols of [false, true, false]) {
           lumine.config.set("markdown-preview.allowUnsafeProtocols", allowUnsafeProtocols);
           const element = await render(
-            '<picture><source srcset="javascript:alert(1) 1x, file:///image.png 2x, preview-image://custom 3x, C:/images/example.png 4x, safe.png 5x"><img src="https://example.com/image.png"></picture>',
+            `<picture><source srcset="javascript:alert(1) 1x, ${local} 2x, preview-image://custom 3x, C:/images/example.png 4x, safe.png 5x"><img src="https://example.com/image.png"></picture>`,
             filePath,
           );
           assert.equal(
             element.querySelector("source").getAttribute("srcset"),
             (allowUnsafeProtocols
-              ? "file:///image.png 2x, preview-image://custom 3x, file:///C:/images/example.png 4x, "
+              ? `${imageURL("image.png")} 2x, preview-image://custom 3x, ${drive} 4x, `
               : "") + `${imageURL("safe.png")} 5x`,
           );
         }
