@@ -175,6 +175,30 @@ describe("GitHub Markdown presentation", () => {
     assert.equal(lumine.config.get("markdown-preview.useGitHubStyle"), true);
   });
 
+  window.itWithDocumentFocus(
+    "preserves link focus offsets in the preview and export",
+    async (t) => {
+      const element = await createPreview("light");
+      let source =
+        '<a href="#a">Plain</a> <a href="#b" class="">Empty</a> <a href="#c" class="tag">Tag</a>';
+      t.mock.method(preview, "getMarkdownSource", async () => source);
+      await preview.renderMarkdown();
+      const exported = await loadFrame(await preview.buildStandaloneDocument());
+      function offsets(root) {
+        return [...root.querySelectorAll("a")].map((link) => {
+          link.focus();
+          assert.ok(link.matches(":focus"));
+          return link.ownerDocument.defaultView.getComputedStyle(link).outlineOffset;
+        });
+      }
+      assert.deepEqual(offsets(element), ["0px", "-2px", "-2px"]);
+      assert.deepEqual(offsets(exported.body), ["0px", "-2px", "-2px"]);
+      source = '<a href="#a" class="tag">Plain</a> <a href="#b">Empty</a> <a href="#c">Tag</a>';
+      await preview.renderMarkdown();
+      assert.deepEqual(offsets(element), ["-2px", "0px", "0px"]);
+    },
+  );
+
   it("preserves the custom editor font when exporting the optional theme-based style", async () => {
     lumine.config.set("markdown-preview.useGitHubStyle", false);
     const element = await createPreview("auto");

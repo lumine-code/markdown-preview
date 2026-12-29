@@ -257,8 +257,8 @@
     box-shadow: none;
   }
 
-  .markdown-preview[data-use-github-style="auto"] a:not([class]):focus,
-  .markdown-preview[data-use-github-style="auto"] a:not([class]):focus-visible,
+  .markdown-preview[data-use-github-style="auto"] a:not([data-md-link-class]):focus,
+  .markdown-preview[data-use-github-style="auto"] a:not([data-md-link-class]):focus-visible,
   .markdown-preview[data-use-github-style="auto"] input[type="radio"]:focus,
   .markdown-preview[data-use-github-style="auto"] input[type="radio"]:focus-visible,
   .markdown-preview[data-use-github-style="auto"] input[type="checkbox"]:focus,
@@ -1485,8 +1485,8 @@
     box-shadow: none;
   }
 
-  .markdown-preview[data-use-github-style="auto"] a:not([class]):focus,
-  .markdown-preview[data-use-github-style="auto"] a:not([class]):focus-visible,
+  .markdown-preview[data-use-github-style="auto"] a:not([data-md-link-class]):focus,
+  .markdown-preview[data-use-github-style="auto"] a:not([data-md-link-class]):focus-visible,
   .markdown-preview[data-use-github-style="auto"] input[type="radio"]:focus,
   .markdown-preview[data-use-github-style="auto"] input[type="radio"]:focus-visible,
   .markdown-preview[data-use-github-style="auto"] input[type="checkbox"]:focus,
@@ -2712,8 +2712,8 @@
   box-shadow: none;
 }
 
-.markdown-preview[data-use-github-style="light"] a:not([class]):focus,
-.markdown-preview[data-use-github-style="light"] a:not([class]):focus-visible,
+.markdown-preview[data-use-github-style="light"] a:not([data-md-link-class]):focus,
+.markdown-preview[data-use-github-style="light"] a:not([data-md-link-class]):focus-visible,
 .markdown-preview[data-use-github-style="light"] input[type="radio"]:focus,
 .markdown-preview[data-use-github-style="light"] input[type="radio"]:focus-visible,
 .markdown-preview[data-use-github-style="light"] input[type="checkbox"]:focus,
@@ -3938,8 +3938,8 @@
   box-shadow: none;
 }
 
-.markdown-preview[data-use-github-style="dark"] a:not([class]):focus,
-.markdown-preview[data-use-github-style="dark"] a:not([class]):focus-visible,
+.markdown-preview[data-use-github-style="dark"] a:not([data-md-link-class]):focus,
+.markdown-preview[data-use-github-style="dark"] a:not([data-md-link-class]):focus-visible,
 .markdown-preview[data-use-github-style="dark"] input[type="radio"]:focus,
 .markdown-preview[data-use-github-style="dark"] input[type="radio"]:focus-visible,
 .markdown-preview[data-use-github-style="dark"] input[type="checkbox"]:focus,

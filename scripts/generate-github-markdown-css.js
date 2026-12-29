@@ -170,7 +170,10 @@ ${editorProperties.map((property) => `    ${property}: ${lightPre[property]};`).
     [path.join(ROOT, "spec", "fixtures", "github-markdown-reference-dark.css"), darkSource],
     [
       path.join(ROOT, "styles", "markdown-preview-github.css"),
-      header + autoCSS + lightCSS + darkCSS + integrationCSS,
+      // Only the live preview shares Blink's invalidation sets with the editor.
+      header +
+        (autoCSS + lightCSS + darkCSS).replaceAll("a:not([class])", "a:not([data-md-link-class])") +
+        integrationCSS,
     ],
   ];
 
