@@ -7,7 +7,7 @@ Fork of [pulsar-edit/pulsar](https://github.com/pulsar-edit/pulsar) (`packages/m
 ## Features
 
 - **Outline**: navigate rendered headings in Navigation Panel as the document changes.
-- **Live preview**: renders the active Markdown file with linked footnotes and updates as you type.
+- **Live preview**: renders equations and linked footnotes in the active Markdown file as you type.
 - **Editor windows**: keeps selection, scrolling, styling and export dialogs local when a preview is detached.
 - **Split pane**: opens the preview beside the source or in a new tab.
 - **Tree view preview**: opens a preview straight from a Markdown file in the tree view.
@@ -57,6 +57,10 @@ Use **Open…** in the tree view to choose Markdown Preview for a file.
 PDF export replaces the selected file after rendering completes. When Tasks is available, the export waits for existing writes to the selected destination.
 
 ## Usage
+
+Write inline TeX as `$x^2$`, `\(x^2\)` or the GitHub form ``$`x^2`$``. For a centered equation, put `$$` above and below the formula, wrap it in `\[` and `\]` on a separate line or use a fenced `math` block. Escape a literal dollar sign as `\$`. Inline code and other code fences keep their literal text.
+
+Both Markdown parsers use Lumine's local MathJax renderer. Copied and saved HTML embed equations as SVG, and PDF export prints the same equations. Turn off **Render Math** in the package settings to preview the file as ordinary Markdown.
 
 Fenced `csv` blocks render as tables in the preview and exports, with the first record used as the column headers. Separate fields with commas, enclose fields containing commas or line breaks in double quotes, and double any quotes inside a quoted field. A block stays as code if it contains invalid CSV or exceeds 100 records, 1,000 cells or 32 Ki UTF-16 units. A block also stays as code if it would take the document over 4,000 CSV table cells.
 

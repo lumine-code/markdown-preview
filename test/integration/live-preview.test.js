@@ -70,6 +70,33 @@ describe("live Markdown preview", () => {
     assert.equal(view.element.lastElementChild.textContent, "Last edit");
   });
 
+  it("aborts pending formulas and ignores their result after a newer edit", async (t) => {
+    const started = Promise.withResolvers();
+    const held = Promise.withResolvers();
+    const previous = view.element.firstElementChild;
+    const requests = t.mock.method(lumine.tools.math, "renderBatch", (_batch, { signal }) => {
+      started.resolve(signal);
+      return held.promise;
+    });
+    try {
+      editor.setText("# Pending $x$");
+      const rendering = view.renderMarkdown();
+      const signal = await Promise.race([started.promise, rendering]);
+      assert.equal(signal?.aborted, false);
+      assert.equal(view.element.firstElementChild, previous);
+      editor.setText("# Current");
+      assert.equal(signal.aborted, true);
+      await view.renderMarkdown();
+      assert.equal(requests.mock.callCount(), 1);
+      held.resolve([{ kind: "math", display: false, svg: "<svg><text>Late</text></svg>" }]);
+      await rendering;
+      await flushMicrotasks();
+      assert.equal(view.element.querySelector("h1").textContent, "Current");
+    } finally {
+      held.resolve();
+    }
+  });
+
   it("keeps the accepted preview while preparing the first fence and aborts on the next edit", async (t) => {
     const started = Promise.withResolvers();
     const held = Promise.withResolvers();

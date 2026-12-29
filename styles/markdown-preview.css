@@ -13,6 +13,18 @@
     margin-inline-end: 0.5em;
   }
 
+  .lumine-math-display {
+    break-inside: avoid;
+  }
+
+  /* The printed page cannot scroll to the rest of a wide formula. */
+  @media print {
+    .lumine-math > svg {
+      max-width: 100%;
+      height: auto;
+    }
+  }
+
   /* Hide a `pre` that comes directly after an `lumine-text-editor` because the
      `lumine-text-editor` is the syntax-highlighted representation.
 

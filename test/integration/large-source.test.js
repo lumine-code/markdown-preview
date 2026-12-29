@@ -162,6 +162,27 @@ describe("Markdown source and presentation budgets", () => {
     assert.equal(parse.mock.callCount(), 0);
   });
 
+  it("counts formula markup and authored HTML together before publishing a preview", async (t) => {
+    const markdown = lumine.tools.markdown;
+    const create = markdown.createMathRenderer;
+    t.mock.method(markdown, "createMathRenderer", () => ({
+      ...create(),
+      apply(fragment, { checkHTML }) {
+        const glyphs = "<path/>".repeat(50000);
+        checkHTML(glyphs);
+        checkHTML(glyphs);
+        return fragment;
+      },
+    }));
+    editor.setText("# Equations\n\n$x$ and $y$");
+    await preview.renderMarkdown();
+    assert.ok(preview.element.textContent.includes("100,000 markup-token budget"));
+    assert.equal(preview.loaded, false);
+    editor.setText("# Recovered");
+    await preview.renderMarkdown();
+    assert.equal(preview.element.querySelector("h1").textContent, "Recovered");
+  });
+
   it("reads file sources incrementally with decode and cancellation budgets", async () => {
     const budget = require("../../lib/source-budget");
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), "markdown-source-budget-"));
