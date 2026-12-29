@@ -29,6 +29,34 @@ describe("Markdown renderer sanitized DOM", () => {
     }
   }
 
+  it("sanitizes ordinary prose without parsing a second DOM or traversing tokens for notes", async (t) => {
+    await render("Initialize the sanitizer.");
+    const { Marked } = await require("../../lib/parser-loader").loadParser();
+    const use = t.mock.method(Marked.prototype, "use");
+    const create = t.mock.method(document, "createElement");
+    const notes = () =>
+      use.mock.calls.some((call) =>
+        call.arguments.some((plugin) =>
+          plugin.extensions?.some((extension) => extension.name === "footnote"),
+        ),
+      );
+    const element = await render(
+      "## Section\n\nExample **description** for the *active* item.\n\n- One\n- Two\n\n[Unsafe](javascript:alert)",
+    );
+    assert.equal(element.querySelector("h2").id, "user-content-section");
+    assert.equal(element.querySelector("strong").textContent, "description");
+    assert.equal(element.querySelectorAll("li").length, 2);
+    assert.equal(element.querySelector("a").hasAttribute("href"), false);
+    assert.equal(
+      create.mock.calls.some((call) => call.arguments[0] === "template"),
+      false,
+    );
+    assert.equal(notes(), false);
+    const annotated = await render("A note[^1].\n\n[^1]: Further information");
+    assert.equal(notes(), true);
+    assert.ok(annotated.querySelector("a[data-footnote-ref]"));
+  });
+
   it("removes scripts, event handlers and executable links from raw HTML", async () => {
     const element = await render(
       [
