@@ -108,6 +108,43 @@ for (const original of [true, false]) {
       assert.deepEqual(labels, ["x", "Value y here"]);
     });
 
+    it("keeps scroll hover local to the preview across equation edits", async (t) => {
+      await preview("[Link $x$](#next)\n\n" + "Expression $x^2$.\n\n".repeat(40) + "# Next");
+      const root = view.element;
+      const scroller = root.ownerDocument.defaultView;
+      root.style.cssText = "height:200px; max-height:200px; overflow:auto";
+      await globalThis.conditionPromise(() => root.scrollHeight > root.clientHeight);
+      const before = root.querySelector(".lumine-math svg");
+      const submit = t.mock.method(lumine.tools.math, "renderBatch");
+      assert.equal(root.dataset.scrollHoverScope, "local");
+      root.scrollTop = 320;
+      await new Promise((resolve) => scroller.requestAnimationFrame(resolve));
+      assert.ok(root.scrollTop > 0);
+      assert.equal(root.hasAttribute("data-scroll-hover-muted"), false);
+      assert.equal(root.querySelector(".lumine-math svg"), before);
+      assert.equal(submit.mock.callCount(), 0);
+      editor.getBuffer().append("\n\nAnother $y$");
+      await view.renderMarkdown();
+      assert.equal(root.dataset.scrollHoverScope, "local");
+      assert.ok(root.querySelector('a[href="#next"] .lumine-math svg'));
+    });
+
+    it("keeps TeX in plain text copied from the rendered preview", async (t) => {
+      await preview("Before $x^2$ after");
+      const copy = t.mock.method(lumine.clipboard, "write", () => {});
+      const selection = view.element.ownerDocument.getSelection();
+      try {
+        selection.selectAllChildren(view.element.querySelector("p"));
+        await view.copyToClipboard();
+        assert.equal(copy.mock.calls[0].arguments[0], "Before $x^2$ after");
+        selection.selectAllChildren(view.element.querySelector(".lumine-math-inline"));
+        await view.copyToClipboard();
+        assert.equal(copy.mock.calls[1].arguments[0], "$x^2$");
+      } finally {
+        selection.removeAllRanges();
+      }
+    });
+
     it("copies only the selected equation as self-contained HTML", async (t) => {
       editor.setText("$a$ and $b$");
       editor.setSelectedBufferRange([
