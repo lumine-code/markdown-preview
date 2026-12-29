@@ -172,7 +172,7 @@ describe("Markdown preview file links", () => {
     const [message, options] = lumine.notifications.addWarning.mock.calls.at(-1).arguments;
     assert.equal(message, "Unable to open Markdown link");
     assert.match(options.detail, /ENOENT/);
-    assert.equal(options.dismissable, true);
+    assert.equal(options.persistent, true);
   });
 
   for (const detached of [false, true]) {
@@ -408,7 +408,7 @@ describe("Markdown preview file links", () => {
     const [message, options] = lumine.notifications.addWarning.mock.calls.at(-1).arguments;
     assert.equal(message, "Unable to open Markdown link");
     assert.equal(options.detail, "Opening failed");
-    assert.equal(options.dismissable, true);
+    assert.equal(options.persistent, true);
   });
 
   it("declines relative links in a preview without a source path", async (t) => {

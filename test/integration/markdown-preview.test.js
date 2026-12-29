@@ -989,7 +989,7 @@ world\
           "Could not save the Markdown Preview as HTML",
           {
             detail: "simulated write failure",
-            dismissable: true,
+            persistent: true,
           },
         ],
       ]);
