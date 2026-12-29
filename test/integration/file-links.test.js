@@ -375,6 +375,36 @@ describe("Markdown preview file links", () => {
     assert.equal(lumine.notifications.addWarning.mock.callCount(), 0);
   });
 
+  it("uses one pending tab for local links and keeps pinned files", async () => {
+    const workspace = lumine.workspace;
+    lumine.config.set("core.allowPendingPaneItems", true);
+    const pane = workspace.paneForItem(preview);
+    const names = ["notes.md", "LICENSE", "data.txt"];
+    for (const name of names) fs.writeFileSync(path.join(directory, name), name);
+    await render(names.map((name) => `[${name}](${name})`).join(" "));
+    workspace.open.mock.mockImplementation(openWorkspaceItem);
+
+    async function follow(name) {
+      pane.activateItem(preview);
+      await click(`a[href="${name}"]`);
+      const item = pane.getActiveItem();
+      assert.equal(item.getPath(), path.join(directory, name));
+      return item;
+    }
+
+    const first = await follow("notes.md");
+    assert.equal(pane.getPendingItem(), first);
+    const pinned = await follow("LICENSE");
+    assert.equal(pane.getPendingItem(), pinned);
+    await conditionPromise(() => !pane.itemForURI(path.join(directory, "notes.md")));
+    pane.clearPendingItem();
+    const next = await follow("data.txt");
+    assert.equal(pane.getPendingItem(), next);
+    assert.equal(await follow("LICENSE"), pinned);
+    assert.equal(pane.getPendingItem(), next);
+    assert.equal(pane.getItems().length, 3);
+  });
+
   it("completes an open that replaces its own pending preview", async () => {
     const targetPath = path.join(directory, "target.md");
     fs.writeFileSync(targetPath, "# Target");
@@ -387,6 +417,7 @@ describe("Markdown preview file links", () => {
       const target = pane.itemForURI(targetPath);
       assert.equal(target?.getText(), "# Target");
       assert.equal(pane.getActiveItem(), target);
+      assert.equal(pane.getPendingItem(), target);
       await conditionPromise(() => preview.destroyed, "pending preview replaced");
     } finally {
       const target = pane.itemForURI(targetPath);
