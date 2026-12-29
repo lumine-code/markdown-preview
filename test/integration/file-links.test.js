@@ -137,6 +137,7 @@ describe("Markdown preview file links", () => {
         await click('h3 a[href="Sources/guide.pdf#page=9"]');
 
         expectOpen(targetPath, "#page=9");
+        assert.equal(lumine.workspace.open.mock.calls[0].arguments[1].pending, true);
       });
 
       it("opens an absolute filesystem path retained by the renderer", async () => {
@@ -397,6 +398,7 @@ describe("Markdown preview file links", () => {
 
   it("keeps a fragment open alive when its viewer replaces a pending preview", async (t) => {
     const workspace = lumine.workspace;
+    lumine.config.set("core.allowPendingPaneItems", true);
     const filePath = path.join(directory, "guide.pdf");
     fs.writeFileSync(filePath, "");
     await render("[Section](guide.pdf#page=9&zoom=125)");
@@ -420,6 +422,7 @@ describe("Markdown preview file links", () => {
 
     await conditionPromise(() => preview.destroyed, "pending preview replaced");
     assert.equal(pane.getActiveItem().getURI(), filePath + "#page=9&zoom=125");
+    assert.equal(pane.getPendingItem(), pane.getActiveItem());
     assert.equal(workspace.open.mock.calls.at(-1).arguments[1].signal.aborted, false);
   });
 
