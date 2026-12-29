@@ -69,11 +69,12 @@ describe("Markdown preview file links", () => {
     return event;
   }
 
-  function expectOpen(filePath) {
+  function expectOpen(filePath, uriFragment) {
     const calls = lumine.workspace.open.mock.calls;
     assert.equal(calls.length, 1);
     const [openedPath, options] = calls[0].arguments;
     assert.equal(openedPath, filePath);
+    assert.equal(options.uriFragment, uriFragment);
     assert.equal(options?.pane, lumine.workspace.paneForItem(preview));
     assert.equal(Object.prototype.toString.call(options?.signal), "[object AbortSignal]");
     assert.equal(options?.signal?.aborted, false);
@@ -124,7 +125,18 @@ describe("Markdown preview file links", () => {
 
         await click();
 
-        expectOpen(targetPath);
+        expectOpen(targetPath, "#heading");
+      });
+
+      it("passes the page from a linked heading to the PDF opener", async () => {
+        const targetPath = path.join(directory, "Sources", "guide.pdf");
+        fs.mkdirSync(path.dirname(targetPath));
+        fs.writeFileSync(targetPath, "");
+        await render("### [Section](Sources/guide.pdf#page=9)");
+
+        await click('h3 a[href="Sources/guide.pdf#page=9"]');
+
+        expectOpen(targetPath, "#page=9");
       });
 
       it("opens an absolute filesystem path retained by the renderer", async () => {
@@ -146,7 +158,7 @@ describe("Markdown preview file links", () => {
 
         await click();
 
-        expectOpen(targetPath);
+        expectOpen(targetPath, "#heading");
       });
 
       it("keeps file URLs removed when unsafe protocols are disabled", async () => {
@@ -383,6 +395,34 @@ describe("Markdown preview file links", () => {
     assert.equal(lumine.notifications.addWarning.mock.callCount(), 0);
   });
 
+  it("keeps a fragment open alive when its viewer replaces a pending preview", async (t) => {
+    const workspace = lumine.workspace;
+    const filePath = path.join(directory, "guide.pdf");
+    fs.writeFileSync(filePath, "");
+    await render("[Section](guide.pdf#page=9&zoom=125)");
+    const pane = workspace.paneForItem(preview);
+    pane.setPendingItem(preview);
+    const opener = workspace.addPathOpener({
+      id: "markdown-fragment-test",
+      label: "Fragment viewer",
+      canOpen: (candidate) => candidate === filePath,
+      open: (candidate, options) => ({
+        element: document.createElement("div"),
+        getPath: () => candidate,
+        getURI: () => candidate + options.uriFragment,
+        getTitle: () => "Guide",
+      }),
+    });
+    t.after(() => opener.dispose());
+    workspace.open.mock.mockImplementation(openWorkspaceItem);
+
+    await click();
+
+    await conditionPromise(() => preview.destroyed, "pending preview replaced");
+    assert.equal(pane.getActiveItem().getURI(), filePath + "#page=9&zoom=125");
+    assert.equal(workspace.open.mock.calls.at(-1).arguments[1].signal.aborted, false);
+  });
+
   it("does not open directories as linked files", async () => {
     await render("[Directory](.)");
 
@@ -437,10 +477,9 @@ describe("Markdown preview file links", () => {
 
   it("accepts a file URL regardless of protocol casing", () => {
     const targetPath = path.join(directory, "target.md");
-    assert.equal(
-      resolveFileLink(pathToFileURL(targetPath).href.replace(/^file/, "FILE")),
-      targetPath,
-    );
+    assert.deepEqual(resolveFileLink(pathToFileURL(targetPath).href.replace(/^file/, "FILE")), {
+      filePath: targetPath,
+    });
   });
 
   if (process.platform !== "win32") {
