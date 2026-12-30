@@ -181,9 +181,14 @@ for (const original of [true, false]) {
       batch.release(0);
       await batch.wait(1, complete);
       checkReadingPosition();
+      await view.currentRender.opening.pending;
+      checkReadingPosition();
+      assert.equal(port.querySelectorAll(".lumine-math").length, 30);
       assert.ok(!port.querySelector("ul"), "The incomplete list is withheld");
       batch.release(1);
       await batch.wait(2, complete);
+      checkReadingPosition();
+      await view.currentRender.opening.pending;
       checkReadingPosition();
       assert.equal(port.querySelectorAll("ul li .lumine-math svg").length, 4);
       assert.ok(!port.querySelector("table"), "The incomplete table is withheld");
@@ -234,8 +239,8 @@ for (const original of [true, false]) {
       assert.equal(port.querySelectorAll(".lumine-math").length, count);
     });
 
-    it("defers distant work during motion and catches up near the temporary end", async (t) => {
-      const batch = controlledBatches(t, [80, 120]);
+    async function holdPublication(t) {
+      const batch = controlledBatches(t, [80, 110, 140]);
       const complete = open();
       await batch.wait(0, complete);
       const port = view.element;
@@ -243,30 +248,91 @@ for (const original of [true, false]) {
       port.scrollTop = 90;
       const scheduler = globalThis.scheduler;
       const post = scheduler.postTask.bind(scheduler);
-      const paused = Promise.withResolvers();
       const gate = Promise.withResolvers();
       t.after(() => gate.resolve());
       let waits = 0;
       t.mock.method(scheduler, "postTask", (task, options) => {
         if (options?.signal !== batch.calls[0].signal || !options.delay) return post(task, options);
         waits++;
-        paused.resolve(true);
+        // Replay even after cancellation to check ownership at execution time.
         return gate.promise.then(task);
       });
+
       batch.release(0);
-      const next = batch.wait(1, complete);
-      assert.ok(await Promise.race([paused.promise, next.then(() => false)]));
+      await batch.wait(1, complete);
+      batch.release(1);
+      await batch.wait(2, complete);
+      assert.equal(waits, 1, "Only one task should wait while conversion continues");
       assert.equal(port.querySelectorAll(".lumine-math").length, 80);
+      const publication = view.currentRender.opening.pending;
+      assert.ok(publication);
+      return { port, batch, complete, publication, resume: gate.resolve, waits: () => waits };
+    }
+
+    it("converts ahead during motion and catches up near the temporary end", async (t) => {
+      const { port, batch, complete, publication, resume, waits } = await holdPublication(t);
       port.scrollTop = port.scrollHeight;
       const top = port.scrollTop;
-      gate.resolve();
-      await next;
-      assert.equal(waits, 1);
-      assert.equal(port.querySelectorAll(".lumine-math").length, 120);
-      assert.equal(port.scrollTop, top);
-      batch.release(1);
+      batch.release(2);
+      await batch.finished;
+      assert.ok(view.loading && !view.loaded, "The final pass waits for earlier blocks");
+      resume();
+      await publication;
       await complete;
+      assert.equal(waits(), 1);
       assert.equal(port.scrollTop, top);
+      assert.equal(port.querySelector("h2").textContent, "End");
+      assert.deepEqual(
+        Array.from(port.querySelectorAll(".lumine-math"), (node) => node.dataset.tex),
+        Array.from({ length: count }, (_, i) => expression(i)),
+      );
+    });
+
+    it("restores queued blocks to the fragment when a tab becomes hidden", async (t) => {
+      const { port, batch, complete, publication, resume } = await holdPublication(t);
+      const pane = lumine.workspace.paneForItem(view);
+      const other = editor.copy();
+      t.after(() => other.destroy());
+      pane.addItem(other);
+      pane.activateItem(other);
+      assert.ok(view.isPaneInactive());
+      resume();
+      await publication;
+      assert.equal(port.querySelectorAll(".lumine-math").length, 80);
+      batch.release(2);
+      await complete;
+      pane.activateItem(view);
+      assert.deepEqual(
+        Array.from(port.querySelectorAll(".lumine-math"), (node) => node.dataset.tex),
+        Array.from({ length: count }, (_, i) => expression(i)),
+      );
+    });
+
+    it("discards queued publication after a replacement", async (t) => {
+      const { port, batch, complete, publication, resume } = await holdPublication(t);
+      batch.release(2);
+      await batch.finished;
+      editor.setText("# Replacement");
+      await view.renderMarkdown();
+      assert.ok(batch.calls[0].signal.aborted);
+      resume();
+      await publication;
+      await complete;
+      assert.equal(port.textContent.trim(), "Replacement");
+      assert.equal(port.hasAttribute("aria-busy"), false);
+    });
+
+    it("reverts mounted and queued equations together after a late failure", async (t) => {
+      const { port, batch, complete, resume } = await holdPublication(t);
+      batch.release(2, Object.assign(new RangeError("limit"), { code: "ERR_MATH_OUTPUT_LIMIT" }));
+      await batch.finished;
+      resume();
+      await complete;
+      assert.ok(!port.querySelector(".lumine-math"));
+      assert.deepEqual(
+        port.textContent.match(/\$x_\{\d+\}\$/g),
+        Array.from({ length: count }, (_, i) => "$" + expression(i) + "$"),
+      );
     });
 
     for (const action of ["edit", "destroy"]) {
