@@ -13,7 +13,8 @@ const frame = () => new Promise(requestAnimationFrame);
 const round = (n) => Math.round(n * 100) / 100;
 
 function documentSource() {
-  const paragraphs = [firstLine];
+  // The heading can be read before the first equation is ready.
+  const paragraphs = ["# Calculations", firstLine];
   for (let section = 0; section < sections; section++) {
     paragraphs.push(`## Verification ${section + 1}`);
     // Repeat the inline expressions halfway through the document. Each
@@ -44,6 +45,64 @@ async function cadence() {
   return stats(gaps).median;
 }
 
+// Intersection timestamps include the browser's layout of a visible block.
+// Reobserve just two landmarks after appends, without forcing a layout in
+// the mutation callback or sampling geometry on every animation frame.
+function observeOpening(root, math, start) {
+  const lead = {};
+  const equation = {};
+  let maxDriftPx = 0;
+  function record(entries) {
+    for (const { target, time, boundingClientRect, intersectionRect } of entries) {
+      if (!intersectionRect.width || !intersectionRect.height) continue;
+      const landmark = target.localName === "h1" ? lead : equation;
+      landmark.ms ??= time - start;
+      landmark.top ??= boundingClientRect.top;
+      maxDriftPx = Math.max(maxDriftPx, Math.abs(boundingClientRect.top - landmark.top));
+    }
+  }
+  const visible = new IntersectionObserver(record, { root });
+  const changes = new MutationObserver(sample);
+  function sample() {
+    record(visible.takeRecords());
+    visible.disconnect();
+    const heading = root.firstElementChild;
+    if (heading?.localName !== "h1") return;
+    visible.observe(heading);
+    const paragraph = heading.nextElementSibling;
+    if (!math || !paragraph) return;
+    const svg = paragraph.querySelector(".lumine-math-inline > svg");
+    if (svg?.querySelector("path[d]")) visible.observe(svg);
+    else changes.observe(paragraph, { childList: true, subtree: true });
+  }
+  changes.observe(root, { childList: true });
+  sample();
+  return {
+    dispose() {
+      changes.disconnect();
+      visible.disconnect();
+    },
+    result() {
+      record(visible.takeRecords());
+      // Include the settled boxes even if the last append did not resize
+      // the observed blocks or the observer callback is still queued.
+      function check(landmark, element) {
+        assert.ok(landmark.ms != null, "The opening landmark should enter the viewport");
+        const { top } = element.getBoundingClientRect();
+        maxDriftPx = Math.max(maxDriftPx, Math.abs(top - landmark.top));
+      }
+      check(lead, root.firstElementChild);
+      if (math) check(equation, root.querySelector(".lumine-math-inline > svg"));
+      assert.ok(maxDriftPx < 1, `Opening content moved by ${maxDriftPx}px during append`);
+      return {
+        firstReadableMs: round(lead.ms),
+        firstEquationMs: math ? round(equation.ms) : null,
+        maxDriftPx: round(maxDriftPx),
+      };
+    },
+  };
+}
+
 async function measure(operation, interval) {
   let previous = await frame();
   let worstGap = 0;
@@ -58,7 +117,7 @@ async function measure(operation, interval) {
   let pending = requestAnimationFrame(tick);
   try {
     const start = performance.now();
-    await operation();
+    await operation(start);
     const publishedMs = performance.now() - start;
     await frame();
     const firstFrameMs = performance.now() - start;
@@ -101,14 +160,19 @@ for (const original of [true, false]) {
       const interval = await cadence();
       assert.ok(interval > 0, "The benchmark requires browser frames");
 
-      const opening = await measure(async () => {
+      let progress;
+      const opening = await measure(async (start) => {
         view = pack.mainModule.createMarkdownPreviewView({ editorId: editor.id });
+        progress = observeOpening(view.element, math, start);
+        t.after(() => progress.dispose());
         await lumine.workspace.open(view, { split: "right", activatePane: false });
         await view.currentRender.promise;
       }, interval);
       const root = view.element;
       assert.ok(root.isConnected && root.checkVisibility(), "Preview should be visible");
       assert.ok(root.clientWidth > 0 && root.clientHeight > 0, "Preview needs a viewport");
+      const milestones = progress.result();
+      progress.dispose();
 
       // Geometry, content checks and SVG inspection stay outside the timing.
       function check(number, letter) {
@@ -146,11 +210,12 @@ for (const original of [true, false]) {
       }
       function replace(character, replacement) {
         const column = firstLine.lastIndexOf(character);
+        // The editable paragraph follows the heading and a blank line.
         return () =>
           buffer.setTextInRange(
             [
-              [0, column],
-              [0, column + 1],
+              [2, column],
+              [2, column + 1],
             ],
             replacement,
           );
@@ -180,7 +245,10 @@ for (const original of [true, false]) {
         softWrap: editor.isSoftWrapped(),
         viewport: [root.clientWidth, root.clientHeight],
         cadenceMs: interval,
-        opening: Object.fromEntries(Object.entries(opening).map(([key, n]) => [key, round(n)])),
+        opening: {
+          ...milestones,
+          ...Object.fromEntries(Object.entries(opening).map(([key, n]) => [key, round(n)])),
+        },
       };
       for (const [name, series] of Object.entries(samples)) {
         report[name] = Object.fromEntries(

@@ -53,6 +53,11 @@
     list-style-type: none;
   }
 
+  /* Keep the same line breaks when a short introduction starts to scroll. */
+  &[aria-busy="true"] {
+    scrollbar-gutter: stable;
+  }
+
   &[aria-busy="true"]::after {
     content: "Rendering equations…";
     display: block;

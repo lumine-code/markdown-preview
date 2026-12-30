@@ -64,7 +64,7 @@ Both Markdown parsers use Lumine's local MathJax renderer. Copied and saved HTML
 
 The preview reuses unchanged equations as you edit, undo and redo. Define a macro before its first use. Editing or removing its definition updates later equations in the document. Each preview and export starts with fresh definitions.
 
-When opening a document with at least 128 equations, the preview can display up to 64 complete introductory blocks while MathJax processes the rest. The opening stops before the first equation or code block. A restored scroll position waits for the full document. HTML and PDF export always use complete results.
+When opening a document with at least 128 equations from the top, you can start reading while MathJax works. The preview shows up to 64 introductory blocks immediately and adds complete paragraphs, lists and tables in reading order as their equations become ready. This keeps earlier content in place as you scroll. Code blocks and the content after them wait for the full result, as do restored scroll positions, edits and exports.
 
 Fenced `csv` blocks render as tables in the preview and exports, with the first record used as the column headers. Separate fields with commas, enclose fields containing commas or line breaks in double quotes, and double any quotes inside a quoted field. A block stays as code if it contains invalid CSV or exceeds 100 records, 1,000 cells or 32 Ki UTF-16 units. A block also stays as code if it would take the document over 4,000 CSV table cells.
 
