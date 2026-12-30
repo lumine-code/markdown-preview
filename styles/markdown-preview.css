@@ -53,6 +53,13 @@
     list-style-type: none;
   }
 
+  &[aria-busy="true"]::after {
+    content: "Rendering equations…";
+    display: block;
+    padding-block: 0.75em;
+    opacity: 0.75;
+  }
+
   &.loading {
     display: flex;
     flex-direction: column;

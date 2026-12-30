@@ -62,6 +62,10 @@ Write inline TeX as `$x^2$`, `\(x^2\)` or the GitHub form ``$`x^2`$``. For a cen
 
 Both Markdown parsers use Lumine's local MathJax renderer. Copied and saved HTML embed equations as SVG, and PDF export prints the same equations. Turn off **Render Math** in the package settings to preview the file as ordinary Markdown.
 
+The preview reuses unchanged equations as you edit, undo and redo. Define a macro before its first use. Editing or removing its definition updates later equations in the document. Each preview and export starts with fresh definitions.
+
+When opening a document with at least 128 equations, the preview can display up to 64 complete introductory blocks while MathJax processes the rest. The opening stops before the first equation or code block. A restored scroll position waits for the full document. HTML and PDF export always use complete results.
+
 Fenced `csv` blocks render as tables in the preview and exports, with the first record used as the column headers. Separate fields with commas, enclose fields containing commas or line breaks in double quotes, and double any quotes inside a quoted field. A block stays as code if it contains invalid CSV or exceeds 100 records, 1,000 cells or 32 Ki UTF-16 units. A block also stays as code if it would take the document over 4,000 CSV table cells.
 
 Click a file link such as `[Related document](related.md)` in the preview to open the existing file in the editor. Relative paths resolve from the Markdown document's directory. Inline and reference links support encoded filenames. The preview excludes the query and fragment from the filename and passes the fragment to the file viewer. For example, `[Section](guide.pdf#page=9)` opens page 9 in PDF View. Links beginning with `#` scroll within the preview.
