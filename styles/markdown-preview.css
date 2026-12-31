@@ -3,6 +3,17 @@
 .markdown-preview-pane > .markdown-preview {
   position: absolute;
   inset: 0;
+  will-change: scroll-position;
+}
+
+/* MathJax supplies the exact SVG viewport. Skip distant display glyphs
+   while leaving room for overhanging ink. Tracking hundreds of individual
+   inline symbols would add work to every scroll frame. */
+@media screen {
+  .markdown-preview-pane > .markdown-preview .lumine-math-display > svg[width][height] {
+    content-visibility: auto;
+    overflow-clip-margin: 4em;
+  }
 }
 
 .markdown-preview {

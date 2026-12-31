@@ -206,6 +206,63 @@ for (const original of [true, false]) {
       );
     });
 
+    it("preserves equation boxes and paints their paths after distant jumps", async () => {
+      const term = "Value $x^2 + y$ follows.";
+      const display = "$$\n\\frac{F}{A} \\tag{3}\n$$";
+      editor.setText((term + "\n\n" + display + "\n\n").repeat(85));
+      await open();
+      const port = view.element;
+      const all = Array.from(port.querySelectorAll(".lumine-math > svg"));
+      assert.equal(all.length, 170);
+      assert.ok(port.clientHeight > 0 && port.scrollHeight > 8 * port.clientHeight);
+      const frame = () => new Promise(requestAnimationFrame);
+      await frame();
+      await frame();
+      const height = port.scrollHeight;
+      const last = all.at(-1);
+      const bounds = (svg) => {
+        const { left, top, width, height } = svg.getBoundingClientRect();
+        return [left, top + port.scrollTop, width, height];
+      };
+      const reference = [all[0], all[1], all.at(-2), last].map(bounds);
+      assert.ok(reference.every((box) => box[2] > 0 && box[3] > 0));
+      const style = getComputedStyle(last);
+      assert.equal(style.contentVisibility, "auto");
+      assert.equal(getComputedStyle(all.at(-2)).contentVisibility, "visible");
+      assert.ok(parseFloat(style.overflowClipMargin) > 0, "Allow ink outside the SVG viewport");
+      for (const index of [168, 0, 168]) {
+        port.scrollTop = index ? height : 0;
+        const inline = all[index];
+        const block = all[index + 1];
+        await globalThis.waitForFrames(
+          () =>
+            [inline, block].every((svg) =>
+              svg.querySelector("path")?.checkVisibility({ contentVisibilityAuto: true }),
+            ),
+          { description: "visible equation paths at pair " + index },
+        );
+        const viewport = port.getBoundingClientRect();
+        for (const svg of [inline, block]) {
+          const box = svg.getBoundingClientRect();
+          assert.ok(box.bottom > viewport.top && box.top < viewport.bottom);
+        }
+        assert.equal(port.scrollHeight, height);
+        assert.deepEqual([all[0], all[1], all.at(-2), last].map(bounds), reference);
+      }
+      // Compare against a fully laid out document, not another skipped box.
+      for (const svg of all) svg.style.contentVisibility = "visible";
+      await frame();
+      assert.equal(port.scrollHeight, height);
+      assert.deepEqual([all[0], all[1], all.at(-2), last].map(bounds), reference);
+      // Standalone HTML and PDF must not depend on a scrollable preview pane.
+      const saved = new DOMParser().parseFromString(
+        await view.buildStandaloneDocument(),
+        "text/html",
+      );
+      assert.equal(saved.querySelectorAll(".lumine-math > svg").length, 170);
+      assert.ok(!saved.querySelector(".markdown-preview-pane"));
+    });
+
     it("keeps a short first line in place and catches up after a hidden batch", async (t) => {
       const batch = controlledBatches(t, [1, 16, 32]);
       const complete = open();
@@ -244,6 +301,7 @@ for (const original of [true, false]) {
       const complete = open();
       await batch.wait(0, complete);
       const port = view.element;
+      await view.currentRender.opening.pending;
       assert.ok(port.scrollHeight > 3 * port.clientHeight + 90);
       port.scrollTop = 90;
       const scheduler = globalThis.scheduler;

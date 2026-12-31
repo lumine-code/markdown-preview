@@ -51,7 +51,8 @@ for (const original of [true, false]) {
       const text = [
         "# Introduction",
         "[Result](#result) and [Section](#section)",
-        "Some text.\n\n".repeat(60),
+        // Keep Section at the end of the initial 120-block lead.
+        "Some text.\n\n".repeat(116),
         "## Section",
         "More text.\n\n".repeat(30),
         "Before $a$ after.\n\n".repeat(130),
