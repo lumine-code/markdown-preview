@@ -212,12 +212,41 @@ describe("MarkdownPreviewView", function () {
   });
 
   describe("::constructor", function () {
-    it("shows a loading spinner and renders the markdown", async () => {
+    it("delays the loading ring, pauses it behind another tab and retires it on render", async () => {
+      const pane = preview.getElement();
+      window.attachToDOM(pane);
       preview.showLoading();
-      assert.notEqual(preview.element.querySelector(".markdown-spinner"), undefined);
+      const ring = () => getComputedStyle(preview.element, "::before");
+      assert.equal(ring().backgroundImage, "none");
+      assert.equal(ring().width, "64px");
+      assert.equal(ring().height, "64px");
+      assert.equal(ring().visibility, "hidden");
+      assert.match(getComputedStyle(preview.element, "::after").content, /Loading Markdown/);
+      const animations = preview.element.getAnimations({ subtree: true });
+      const delays = animations.filter((a) => a.animationName === "markdown-preview-delay");
+      assert.equal(delays.length, 2);
+      for (const delay of delays) {
+        assert.equal(delay.effect.getTiming().duration, 0);
+        assert.equal(delay.effect.getTiming().delay, 750);
+        delay.finish();
+      }
+      assert.equal(ring().visibility, "visible");
+      const rotation = animations.find((a) => a.animationName === "markdown-preview-spin");
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        assert.equal(rotation, undefined);
+      } else {
+        assert.ok(rotation);
+        assert.equal(rotation.effect.getTiming().delay, 750);
+        pane.setAttribute("data-pane-layout-inactive", "");
+        assert.equal(ring().animationPlayState, "running, paused");
+        pane.removeAttribute("data-pane-layout-inactive");
+        assert.equal(ring().animationPlayState.split(", ").at(-1), "running");
+      }
 
       await preview.renderMarkdown();
-      assert.notEqual(preview.element.querySelector(".emoji"), undefined);
+      assert.equal(preview.element.classList.contains("loading"), false);
+      assert.equal(ring().animationName, "none");
+      assert.ok(preview.element.querySelector(".emoji"));
     });
 
     it("shows an error message when there is an error", function () {
